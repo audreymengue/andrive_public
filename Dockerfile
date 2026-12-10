@@ -16,7 +16,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=4000
 # Anti-SSRF Angular : domaine(s) public(s) du front, séparés par des virgules (à définir dans Dokploy).
 # Derrière Traefik, on fait confiance aux en-têtes X-Forwarded-*.
-ENV NG_ALLOWED_HOSTS=localhost,andrive.microsoftusergroupgabon.ga NG_TRUST_PROXY_HEADERS=true
+ENV NG_ALLOWED_HOSTS=localhost,andrive.microsoftusergroupgabon.ga NG_TRUST_PROXY_HEADERS=x-forwarded-host,x-forwarded-proto
 # Le bundle SSR embarque ses dépendances : seul dist/ est nécessaire.
 COPY --from=build --chown=node:node /app/dist ./dist
 USER node
