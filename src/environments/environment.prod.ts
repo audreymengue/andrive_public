@@ -1,6 +1,6 @@
-export const environment = {
-  production: true,
-  apiUrl: 'http://127.0.0.1:8000/api',
-  useMockData: false,
-  // Ajoutez vos variables d'environnement ici
-};
+export const environment = {                                                                                                                                                                                                                             
+    production: true,                                                                                                                                                                                                                                      
+    apiUrl: '_API_URL_', // remplacé au build Docker (ARG API_URL)                                                                                                                                                                                       
+    useMockData: false,                                                                                                                                                                                                                                    
+    // Ajoutez vos variables d'environnement ici                                                                                                                                                                                                           
+  };
