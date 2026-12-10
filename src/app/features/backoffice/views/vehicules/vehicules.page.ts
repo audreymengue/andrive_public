@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 
 import { ApiService } from '@/core/services/api.service';
-import { Vehicule, VehiculeService } from '../../services/vehicule.service';
+import { Vehicule, VehiculeService } from '@/core/services/vehicule.service';
 
 interface VehicleCourse {
   id: number;

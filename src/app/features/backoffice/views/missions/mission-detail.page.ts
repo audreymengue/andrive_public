@@ -3,17 +3,46 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { ApiService } from '@/core/services/api.service';
 
 interface ApiItem<T> { data: T; }
+interface CourseChauffeur {
+  id: number;
+  nom_complet?: string | null;
+  telephone?: string | null;
+  utilisateur?: { nom?: string | null; prenom?: string | null } | null;
+}
+interface CourseVehicule {
+  id: number;
+  immatriculation: string;
+  marque?: string | null;
+  modele?: string | null;
+}
+interface MissionDemande {
+  id: number;
+  reference?: string | null;
+  motif?: string | null;
+  employes?: Array<{ nom?: string | null; prenom?: string | null }>;
+  demandeur?: { nom?: string | null; prenom?: string | null } | null;
+}
 interface Course {
   id: number;
   statut_execution: string | null;
   lock_version: number;
   chauffeur_id?: number | null;
   vehicule_id?: number | null;
+  chauffeur?: CourseChauffeur | null;
+  vehicule?: CourseVehicule | null;
   version_preparation?: number;
   demande_ids?: number[];
+  current_preparation?: {
+    chauffeur?: CourseChauffeur | null;
+    vehicule?: CourseVehicule | null;
+    demande_ids?: number[];
+    demandes?: MissionDemande[];
+  } | null;
+  demandes?: MissionDemande[];
   events?: Array<{ id: number; action: string; demande_ids: number[]; created_at: string | null; actor: string | null }>;
   plan?: {
     occupation_debut_prevue?: string | null;
@@ -43,6 +72,8 @@ export class MissionDetailPage implements OnInit {
   protected readonly error = signal('');
   protected readonly success = signal('');
   protected readonly course = signal<Course | null>(null);
+  protected readonly demandeDetails = signal<MissionDemande[]>([]);
+  protected readonly demandesLoading = signal(false);
   protected readonly finishForm = new FormGroup({
     fin_reelle: new FormControl(this.localNow(), { nonNullable: true, validators: Validators.required }),
     chauffeur_libere_a: new FormControl(this.localNow(), { nonNullable: true, validators: Validators.required }),
@@ -66,6 +97,7 @@ export class MissionDetailPage implements OnInit {
     this.api.get<ApiItem<Course>>(`/courses/${id}`).subscribe({
       next: ({ data }) => {
         this.course.set(data);
+        this.chargerDetailsDemandes(data);
         if (data.statut_execution === 'EN_COURS' && data.demarree_a) {
           const now = Math.floor(Date.now() / 1000) * 1000;
           const startedAt = new Date(data.demarree_a).getTime();
@@ -80,6 +112,44 @@ export class MissionDetailPage implements OnInit {
       },
       error: (error: unknown) => { this.error.set(this.errorText(error)); this.loading.set(false); },
     });
+  }
+
+  protected chauffeurAffecte(): string {
+    const course = this.course();
+    const id = course?.chauffeur_id;
+    if (!id) return 'Non affecté';
+    const chauffeur = course?.current_preparation?.chauffeur ?? course?.chauffeur;
+    if (!chauffeur) return `Chauffeur #${id}`;
+    const nomUtilisateur = [chauffeur.utilisateur?.prenom, chauffeur.utilisateur?.nom].filter(Boolean).join(' ').trim();
+    return nomUtilisateur || chauffeur.nom_complet || `Chauffeur #${id}`;
+  }
+
+  protected vehiculeAffecte(): string {
+    const course = this.course();
+    const id = course?.vehicule_id;
+    if (!id) return 'Non affecté';
+    const vehicule = course?.current_preparation?.vehicule ?? course?.vehicule;
+    if (!vehicule) return `Véhicule #${id}`;
+    return [vehicule.immatriculation, vehicule.marque, vehicule.modele].filter(Boolean).join(' · ');
+  }
+
+  protected nomDemandeur(demande: MissionDemande): string {
+    return [demande.demandeur?.prenom, demande.demandeur?.nom].filter(Boolean).join(' ') || 'Non renseigné';
+  }
+
+  protected nomsPassagers(demande: MissionDemande): string[] {
+    const employes = (demande.employes ?? [])
+      .map((employe) => [employe.prenom, employe.nom].filter(Boolean).join(' ').trim())
+      .filter(Boolean);
+    if (employes.length) return employes;
+    const demandeur = this.nomDemandeur(demande);
+    return demandeur === 'Non renseigné' ? [] : [demandeur];
+  }
+
+  protected demandeIds(course: Course): number[] {
+    const ids = course.demande_ids?.length ? course.demande_ids : course.current_preparation?.demande_ids;
+    if (ids?.length) return ids;
+    return (course.demandes ?? course.current_preparation?.demandes ?? []).map((demande) => demande.id);
   }
 
   protected demarrer(): void {
@@ -131,6 +201,25 @@ export class MissionDetailPage implements OnInit {
     void this.router.navigate([this.course()?.statut_execution === 'TERMINEE' ? '/dashboard/missions/historique' : '/dashboard/missions/planifiees']);
   }
 
+  private chargerDetailsDemandes(course: Course): void {
+    const ids = this.demandeIds(course);
+    const included = course.demandes ?? course.current_preparation?.demandes ?? [];
+    const byId = new Map(included.map((demande) => [demande.id, demande]));
+    const missingIds = ids.filter((id) => !byId.has(id));
+    this.demandeDetails.set(included);
+    if (!missingIds.length) return;
+
+    this.demandesLoading.set(true);
+    forkJoin(missingIds.map((id) => this.api.get<ApiItem<MissionDemande>>(`/demandes/${id}`).pipe(
+      map((response) => response.data),
+      catchError(() => of(null)),
+    ))).subscribe((details) => {
+      for (const demande of details) if (demande) byId.set(demande.id, demande);
+      this.demandeDetails.set(ids.flatMap((id) => byId.has(id) ? [byId.get(id)!] : []));
+      this.demandesLoading.set(false);
+    });
+  }
+
   protected heureLocaleActuelle(): string {
     return this.localDateTime();
   }
@@ -149,7 +238,14 @@ export class MissionDetailPage implements OnInit {
     this.api.post<ApiItem<Course>>(`/courses/${course.id}/${action}`, body, {
       headers: { 'Idempotency-Key': this.newIdempotencyKey() },
     }).subscribe({
-      next: ({ data }) => { this.course.set(data); this.success.set(successMessage); this.saving.set(false); },
+      next: ({ data }) => {
+        this.course.set({
+          ...data,
+          current_preparation: data.current_preparation ?? course.current_preparation,
+        });
+        this.success.set(successMessage);
+        this.saving.set(false);
+      },
       error: (error: unknown) => { this.error.set(this.errorText(error)); this.saving.set(false); },
     });
   }

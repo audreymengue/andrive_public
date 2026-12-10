@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { environment } from '../../../../environments/environment';
+import { getApiUrl } from '../config/api-config';
 
 export type StatutReference = 'ACTIF' | 'INACTIF';
 
@@ -40,6 +40,17 @@ export interface EntiteGeographiqueParametre {
   description: string | null;
 }
 
+export interface ChauffeurParametre {
+  id: number;
+  user_id: number | null;
+  nom_complet: string | null;
+  telephone: string | null;
+  mention_pool: string | null;
+  statut: StatutReference;
+  lock_version: number;
+  utilisateur?: { id: number; nom: string; prenom: string; email?: string; statut?: StatutReference; direction_id?: number | null; lock_version?: number } | null;
+}
+
 export interface VehiculeParametre {
   id: number;
   immatriculation: string;
@@ -61,7 +72,7 @@ export interface ApiList<T> extends ApiItem<T[]> {
 @Injectable({ providedIn: 'root' })
 export class ParametrageService {
   private readonly http = inject(HttpClient);
-  private readonly base = environment.apiUrl;
+  private readonly base = getApiUrl();
   private readonly vehiculesBase = `${this.base}/vehicules`;
 
   listDirections(search = '', page = 1): Observable<ApiList<DirectionParametre>> {

@@ -1,0 +1,57 @@
+<main class="history-page dag-page aninf-animated-page">
+  <header class="page-header">
+    <button type="button" class="back-button" (click)="retourTraitement()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Retour au traitement</button>
+    <div class="header-row">
+      <div>
+        <p class="eyebrow">GESTION · PARC CHAUFFEUR</p>
+        <h1>Historique des chauffeurs</h1>
+      </div>
+      <button type="button" class="refresh-button" (click)="charger()" [disabled]="loading()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button>
+    </div>
+  </header>
+
+  @if (error()) { <section class="state state--error" role="alert"><span>{{ error() }}</span><button type="button" (click)="charger()">Réessayer</button></section> }
+
+  <section class="filters" aria-label="Filtres de l’historique">
+    <label>Chauffeur
+      <select [value]="chauffeurId() ?? ''" (change)="choisirChauffeur($any($event.target).value)">
+        <option value="">Sélectionner un chauffeur</option>
+        @for (chauffeur of chauffeurs(); track chauffeur.id) { <option [value]="chauffeur.id">{{ nom(chauffeur) }}</option> }
+      </select>
+    </label>
+    <label>Mois
+      <select [value]="moisSelectionne()" (change)="choisirMois($any($event.target).value)" [disabled]="!chauffeurId() || moisDisponibles().length === 0">
+        <option value="">Tous les mois</option>
+        @for (month of moisDisponibles(); track month.key) { <option [value]="month.key">{{ month.label }} · {{ month.count }} course(s)</option> }
+      </select>
+    </label>
+    @if (chauffeurSelectionne()) { <span class="selection-summary"><i class="bi bi-person-check" aria-hidden="true"></i>{{ coursesDuChauffeur().length }} course(s) pour {{ nom(chauffeurSelectionne()!) }}</span> }
+  </section>
+
+  @if (loading()) {
+    <section class="state" role="status"><span class="spinner" aria-hidden="true"></span> Chargement des courses…</section>
+  } @else if (!error() && !chauffeurId()) {
+    <section class="state empty"><i class="bi bi-person-lines-fill" aria-hidden="true"></i><h2>Choisissez un chauffeur</h2><p>Sélectionnez un nom pour afficher son historique mensuel.</p></section>
+  } @else if (!error() && coursesDuChauffeur().length === 0) {
+    <section class="state empty"><i class="bi bi-calendar2-x" aria-hidden="true"></i><h2>Aucune course historique</h2><p>Ce chauffeur n’a pas encore de course terminée ou annulée.</p></section>
+  } @else if (!error()) {
+    <div class="month-groups">
+      @for (month of moisAffiches(); track month.key) {
+        <section class="month-card">
+          <header><div><span class="month-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span><h2>{{ month.label }}</h2></div><span class="month-count">{{ month.count }} course(s)</span></header>
+          <div class="course-list">
+            @for (course of month.courses; track course.id) {
+              <article class="course-row">
+                <span class="course-icon"><i class="bi bi-car-front" aria-hidden="true"></i></span>
+                <div class="course-info"><strong>Course CR-{{ course.id }}</strong><span>{{ dateLabel(course) }}</span></div>
+                <span class="status" [class.status--cancelled]="course.statut_execution?.toUpperCase() === 'ANNULEE'">{{ statutLabel(course) }}</span>
+                <span class="vehicle">{{ vehiculeLabel(course) }}</span>
+                <button type="button" class="detail-button" (click)="ouvrirCourse(course)">Détail <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+              </article>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  }
+</main>

@@ -6,11 +6,12 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule, Location, DatePipe } from '@angular/common';
+import { HttpParams } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, catchError } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { of, timer } from 'rxjs';
 
 import { ApiService } from '@/core/services/api.service';
 import { CoreService } from '@/core/services/core.service';
@@ -29,6 +30,14 @@ export interface DemandeSortie {
   destinations?: any[];
   destination?: any;
   created_at: string;
+}
+
+interface ValidationNotification {
+  id: string | number;
+  demande_id: number;
+  reference_demande?: string | null;
+  message?: string | null;
+  created_at?: string | null;
 }
 
 @Component({
@@ -51,6 +60,7 @@ export class HistoriqueDemandesPage implements OnInit {
   });
 
   protected readonly demandes = signal<DemandeSortie[]>([]);
+  protected readonly validationNotifications = signal<ValidationNotification[]>([]);
   protected readonly loading = signal<boolean>(false);
   protected readonly error = signal<string | null>(null);
   protected readonly title = this.route.snapshot.data['title'] ?? 'Suivi de mes demandes';
@@ -67,6 +77,11 @@ export class HistoriqueDemandesPage implements OnInit {
   protected readonly lastPage = signal<number>(1);
 
   constructor() {
+    if (this.suiviMode) {
+      timer(30_000, 30_000)
+        .pipe(takeUntilDestroyed())
+        .subscribe(() => this.chargerNotificationsValidation());
+    }
     this.filterForm.valueChanges
       .pipe(
         debounceTime(300),
@@ -81,6 +96,40 @@ export class HistoriqueDemandesPage implements OnInit {
 
   ngOnInit(): void {
     this.chargerDemandes();
+    if (this.suiviMode) this.chargerNotificationsValidation();
+  }
+
+  private chargerNotificationsValidation(): void {
+    const params = new HttpParams().set('page', 1).set('per_page', 100).set('non_lues', true);
+    this.apiService.get<{ data?: unknown }>('/notifications', { params }).subscribe({
+      next: (response) => {
+        const rows = Array.isArray(response?.data) ? response.data : [];
+        this.validationNotifications.set(rows.flatMap((value): ValidationNotification[] => {
+          if (!value || typeof value !== 'object') return [];
+          const row = value as Record<string, unknown>;
+          const event = String(row['evenement'] ?? '').toLocaleUpperCase();
+          const id = row['id'];
+          const demandeId = Number(row['demande_id']);
+          if (event !== 'DEMANDE_VALIDEE' || (typeof id !== 'string' && typeof id !== 'number') || !Number.isFinite(demandeId)) return [];
+          return [{
+            id,
+            demande_id: demandeId,
+            reference_demande: typeof row['reference_demande'] === 'string' ? row['reference_demande'] : null,
+            message: typeof row['message'] === 'string' ? row['message'] : null,
+            created_at: typeof row['created_at'] === 'string' ? row['created_at'] : null,
+          }];
+        }));
+      },
+    });
+  }
+
+  protected ouvrirNotificationValidation(notification: ValidationNotification): void {
+    this.validationNotifications.update(rows => rows.filter(row => row.id !== notification.id));
+    const ouvrirDemande = () => void this.router.navigate(['/dashboard/demandes', notification.demande_id]);
+    this.apiService.patch<unknown>(`/notifications/${encodeURIComponent(String(notification.id))}/read`, {}).subscribe({
+      next: ouvrirDemande,
+      error: ouvrirDemande,
+    });
   }
 
   protected chargerDemandes(): void {

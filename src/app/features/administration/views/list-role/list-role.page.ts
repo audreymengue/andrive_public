@@ -15,14 +15,14 @@ import {
   Role,
   RoleService,
   UpdateRoleDto,
-} from '../../services/role.service';
+} from '@/core/services/role.service';
 
 @Component({
   selector: 'app-list-role-page',
   standalone: true,
   imports: [FormsModule, ReactiveFormsModule],
   templateUrl: './list-role.page.html',
-  styleUrls: ['./list-role.page.scss'],
+  styleUrls: ['../../styles/admin.shared.scss', './list-role.page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ListRolePage implements OnInit {

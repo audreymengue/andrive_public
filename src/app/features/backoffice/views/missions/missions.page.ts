@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '@/core/services/api.service';
+import { CoreService } from '@/core/services/core.service';
 
 interface Course {
   id: number;
@@ -30,6 +31,7 @@ interface CourseListResponse { data: Course[]; meta?: { current_page: number; la
 })
 export class MissionsPage implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly core = inject(CoreService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly history = this.route.snapshot.data['missionStatus'] === 'history';
@@ -37,6 +39,20 @@ export class MissionsPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly courses = signal<Course[]>([]);
+  protected readonly missionMetrics = computed(() => {
+    const courses = this.courses();
+    return this.history
+      ? [
+          { label: 'Missions terminées', value: courses.filter((course) => course.statut_execution === 'TERMINEE').length, icon: 'bi bi-check-circle', tone: 'green' },
+          { label: 'Missions annulées', value: courses.filter((course) => course.statut_execution === 'ANNULEE').length, icon: 'bi bi-x-circle', tone: 'amber' },
+          { label: 'Missions chargées', value: courses.length, icon: 'bi bi-clock-history', tone: 'blue' },
+        ]
+      : [
+          { label: 'Missions à venir', value: courses.filter((course) => course.statut_execution === 'A_VENIR').length, icon: 'bi bi-calendar-check', tone: 'blue' },
+          { label: 'Missions en cours', value: courses.filter((course) => course.statut_execution === 'EN_COURS').length, icon: 'bi bi-play-circle', tone: 'green' },
+          { label: 'Missions chargées', value: courses.length, icon: 'bi bi-map', tone: 'cyan' },
+        ];
+  });
   protected readonly total = signal(0);
   protected readonly page = signal(1);
   protected readonly lastPage = signal(1);
@@ -46,7 +62,11 @@ export class MissionsPage implements OnInit {
   protected charger(page = 1): void {
     this.loading.set(true);
     this.error.set('');
-    this.api.get<CourseListResponse>(`/courses?page=${page}&per_page=100`).subscribe({
+    const assignedToMe = this.core.hasRole('chauffeur')
+      && !this.core.hasRole('pool_chauffeur')
+      && !this.core.hasRole('super_admin');
+    const assignedFilter = assignedToMe ? '&assigned_to_me=true' : '';
+    this.api.get<CourseListResponse>(`/courses?page=${page}&per_page=100${assignedFilter}`).subscribe({
       next: (response) => {
         const courses = response.data ?? [];
         this.courses.set(courses.filter((course) => this.history

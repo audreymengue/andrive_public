@@ -7,7 +7,7 @@ export const GuestGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
 
   if (coreService.isAuthenticated()) {
-    router.navigate(['/dashboard']);
+    router.navigateByUrl(coreService.homeRoute());
     return false;
   }
   return true;

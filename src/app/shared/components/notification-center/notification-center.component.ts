@@ -1,18 +1,24 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, HostListener, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timer } from 'rxjs';
 import { ApiService } from '@/core/services/api.service';
 import { CoreService } from '@/core/services/core.service';
+import { notificationTargetRoute, type NotificationNavigationItem } from '@/features/notifications/notification-navigation';
 
-interface NotificationRow {
+interface NotificationRow extends NotificationNavigationItem {
   id: string | number;
   title?: string;
   titre?: string;
   message?: string;
   contenu?: string;
+  content?: string;
+  body?: string;
+  text?: string;
+  description?: string;
+  details?: string;
   type?: string;
   evenement?: string;
   created_at?: string;
@@ -21,13 +27,6 @@ interface NotificationRow {
   lu?: boolean | number | string;
   lue?: boolean | number | string;
   read?: boolean;
-  data?: Record<string, unknown> | null;
-  url?: string;
-  route?: string;
-  demande_id?: string | number;
-  mission_id?: string | number;
-  course_id?: string | number;
-  request_id?: string | number;
   reference_demande?: string | null;
   demande?: { id?: string | number; reference?: string } | null;
   mission?: { id?: string | number; reference?: string } | null;
@@ -45,6 +44,7 @@ export class NotificationCenterComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly core = inject(CoreService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly open = signal(false);
   protected readonly unreadOnly = signal(false);
   protected readonly loading = signal(false);
@@ -52,10 +52,14 @@ export class NotificationCenterComponent implements OnInit {
   protected readonly rows = signal<NotificationRow[]>([]);
   protected readonly unreadCount = signal(0);
   protected readonly markingAll = signal(false);
+  private unreadCountRequestVersion = 0;
 
   ngOnInit(): void {
     this.refresh();
-    timer(30_000, 30_000).pipe(takeUntilDestroyed()).subscribe(() => this.refreshUnreadCount());
+    timer(10_000, 10_000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (this.open()) this.refresh();
+      else this.refreshUnreadCount();
+    });
   }
 
   protected toggle(): void {
@@ -91,8 +95,10 @@ export class NotificationCenterComponent implements OnInit {
   }
 
   private refreshUnreadCount(): void {
+    const requestVersion = ++this.unreadCountRequestVersion;
     this.api.get<unknown>('/notifications/unread-count').subscribe({
       next: response => {
+        if (requestVersion !== this.unreadCountRequestVersion) return;
         const root = this.record(response);
         const data = this.record(root['data']);
         const count = root['count'] ?? root['unread_count'] ?? data['count'] ?? data['unread_count'] ?? (typeof root['data'] === 'number' ? root['data'] : 0);
@@ -117,6 +123,8 @@ export class NotificationCenterComponent implements OnInit {
       DEMANDE_VALIDEE: 'Demande validée',
       DEMANDE_SOUMISE: 'Nouvelle demande à traiter',
       DEMANDE_RESOUMISE: 'Demande modifiée à revalider',
+      DEMANDE_ANNULEE: 'Demande annulée par le demandeur',
+      TRANSPORT_SIGNALEMENT: 'Nouveau signalement transport',
       COURSE_DEMARREE: 'Mission démarrée',
       COURSE_TERMINEE: 'Mission terminée',
     };
@@ -129,7 +137,10 @@ export class NotificationCenterComponent implements OnInit {
   protected message(item: NotificationRow): string {
     const data = this.record(item.data);
     const related = this.record(data['demande'] ?? data['mission'] ?? data['course']);
-    const message = item.message || item.contenu || data['message'] || data['description'] || data['contenu'] || data['body'] || data['text'];
+    const nested = this.record(data['notification'] ?? data['payload']);
+    const message = item.message || item.contenu || item.content || item.body || item.text || item.description || item.details
+      || data['message'] || data['contenu'] || data['content'] || data['description'] || data['body'] || data['text'] || data['details']
+      || nested['message'] || nested['contenu'] || nested['content'] || nested['description'] || nested['body'] || nested['text'] || nested['details'];
     if (typeof message === 'string' && message.trim()) return message.trim();
     const reference = item.reference_demande ?? related['reference'] ?? data['reference_demande'] ?? data['reference'];
     const status = data['statut'] ?? data['status'];
@@ -150,8 +161,14 @@ export class NotificationCenterComponent implements OnInit {
 
   protected openNotification(item: NotificationRow): void {
     if (!this.isRead(item)) {
+      // Update the badge immediately and ignore unread-count responses started before this read.
+      this.unreadCountRequestVersion++;
+      this.unreadCount.update(count => Math.max(0, count - 1));
+      this.rows.update(rows => rows.map(row => row.id === item.id
+        ? { ...row, read: true, lu: true, lue: true, read_at: new Date().toISOString() }
+        : row));
       this.api.patch<unknown>(`/notifications/${encodeURIComponent(String(item.id))}/read`, {}).subscribe({
-        next: () => this.unreadCount.update(count => Math.max(0, count - 1)),
+        error: () => this.refreshUnreadCount(),
       });
     }
     this.open.set(false);
@@ -165,6 +182,7 @@ export class NotificationCenterComponent implements OnInit {
 
   protected icon(item: NotificationRow): string {
     const type = `${item.evenement ?? ''} ${item.type ?? ''} ${this.title(item)} ${this.message(item)}`.toLocaleLowerCase();
+    if (/signalement|incident|alerte/.test(type)) return 'bi-exclamation-triangle';
     if (/mission|course|chauffeur/.test(type)) return 'bi-car-front';
     if (/demande|request|sortie/.test(type)) return 'bi-inbox';
     if (/gestion|validation|traitement/.test(type)) return 'bi-clipboard-check';
@@ -180,40 +198,15 @@ export class NotificationCenterComponent implements OnInit {
   @HostListener('document:keydown.escape')
   protected closeOnEscape(): void { this.open.set(false); }
 
-  private targetRoute(item: NotificationRow): string {
-    const data = this.record(item.data);
-    const route = item.url || item.route || data['url'] || data['route'];
-    if (typeof route === 'string' && /^\/(dashboard|administration)(\/|$)/.test(route)) return route;
-    const type = `${item.evenement ?? ''} ${item.type ?? ''} ${this.title(item)} ${String(data['type'] ?? '')} ${String(data['event'] ?? '')}`.toLocaleLowerCase();
-    const roles = this.core.currentUser()?.roles?.map(role => role.nom.trim().toLocaleLowerCase()) ?? [];
-    const isDriver = roles.some(role => ['chauffeur', 'pool_chauffeur'].includes(role));
-    const isManager = roles.some(role => ['dag', 'super_admin'].includes(role));
-    const isRequester = roles.some(role => ['agent', 'demandeur'].includes(role));
+  @HostListener('window:focus')
+  protected refreshOnFocus(): void {
+    if (this.open()) this.refresh();
+    else this.refreshUnreadCount();
+  }
 
-    const demandeId = item.demande_id ?? item.request_id ?? item.demande?.id ?? data['demande_id'] ?? data['request_id'] ?? this.record(data['demande'])['id'];
-    if (demandeId != null) {
-      if (isManager) return /historique|trait[ée]|valid[ée]|refus/.test(type)
-        ? '/dashboard/gestion/demandes/historique'
-        : '/dashboard/gestion/demandes';
-      return `/dashboard/demandes/${encodeURIComponent(String(demandeId))}`;
-    }
-    const missionId = item.mission_id ?? item.course_id ?? item.mission?.id ?? item.course?.id ?? data['mission_id'] ?? data['course_id'] ?? data['course_preparation_id'] ?? this.record(data['mission'])['id'] ?? this.record(data['course'])['id'];
-    if (missionId != null) return isDriver && !roles.includes('super_admin')
-      ? `/dashboard/missions/${encodeURIComponent(String(missionId))}`
-      : `/dashboard/gestion/courses/${encodeURIComponent(String(missionId))}`;
-    if (/signalement|incident|alerte/.test(type)) return isDriver && !roles.includes('super_admin')
-      ? '/dashboard/missions/signalement'
-      : '/dashboard/gestion/alertes';
-    if (/mission|course|chauffeur/.test(type)) return isDriver && !roles.includes('super_admin')
-      ? '/dashboard/missions/planifiees'
-      : '/dashboard/gestion/courses/brouillons';
-    if (/demande|request|sortie/.test(type)) return isManager
-      ? (/historique|trait[ée]|valid[ée]|refus/.test(type) ? '/dashboard/gestion/demandes/historique' : '/dashboard/gestion/demandes')
-      : '/dashboard/demandes/suivi';
-    if (isManager) return '/dashboard/gestion/demandes';
-    if (isDriver) return '/dashboard/missions/planifiees';
-    if (isRequester) return '/dashboard/demandes/suivi';
-    return '/dashboard';
+  private targetRoute(item: NotificationRow): string {
+    const roles = this.core.currentUser()?.roles?.map(role => role.nom.trim().toLocaleLowerCase()) ?? [];
+    return notificationTargetRoute(item, roles);
   }
 
   private record(value: unknown): Record<string, any> {

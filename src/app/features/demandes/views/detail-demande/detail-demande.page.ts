@@ -7,6 +7,38 @@ import { catchError } from 'rxjs/operators';
 
 import { ApiService } from '@/core/services/api.service';
 
+interface CourseAffectation {
+  id?: number;
+  chauffeur_id?: number | null;
+  vehicule_id?: number | null;
+  chauffeur_nom?: string | null;
+  chauffeur_prenom?: string | null;
+  vehicule_marque?: string | null;
+  vehicule_modele?: string | null;
+  chauffeur?: {
+    nom_complet?: string | null;
+    telephone?: string | null;
+    utilisateur?: { nom?: string | null; prenom?: string | null } | null;
+  } | null;
+  vehicule?: {
+    immatriculation?: string | null;
+    marque?: string | null;
+    modele?: string | null;
+  } | null;
+  current_preparation?: {
+    chauffeur?: {
+      nom_complet?: string | null;
+      telephone?: string | null;
+      utilisateur?: { nom?: string | null; prenom?: string | null } | null;
+    } | null;
+    vehicule?: {
+      immatriculation?: string | null;
+      marque?: string | null;
+      modele?: string | null;
+    } | null;
+  } | null;
+}
+
 interface DemandeDetail {
   id: number;
   reference: string;
@@ -22,6 +54,10 @@ interface DemandeDetail {
   chauffeur_telephone?: string | null;
   vehicule_marque?: string | null;
   vehicule_modele?: string | null;
+  course_id?: number | null;
+  course?: CourseAffectation & {
+    statut_execution?: string | null;
+  } | null;
   demandeur?: { nom: string; prenom: string } | null;
   direction?: { nom: string } | null;
   service?: { id: number; nom: string; code?: string } | null;
@@ -77,7 +113,10 @@ export class DetailDemandePage implements OnInit {
 
     this.loading.set(true);
     this.error.set(null);
-    const endpoint = this.treatmentSource ? `/traitement/demandes/${this.id}` : `/demandes/${this.id}`;
+    // Depuis l’espace DAG, utiliser la route protégée par read_demande_traitement.
+    const endpoint = this.treatmentSource
+      ? `/traitement/demandes/${this.id}`
+      : `/demandes/${this.id}`;
     this.api.get<{ data: DemandeDetail }>(endpoint)
       .pipe(
         catchError((err: HttpErrorResponse) => {
@@ -97,28 +136,52 @@ export class DetailDemandePage implements OnInit {
         })
       )
       .subscribe((response) => {
-        const envelope = response as { data?: unknown } | null;
-        const firstLevel = envelope?.data;
-        const nestedEnvelope = firstLevel && typeof firstLevel === 'object' && 'data' in firstLevel
-          ? (firstLevel as { data?: unknown }).data
-          : undefined;
-        const detail = nestedEnvelope ?? firstLevel ?? response;
+        const detail = this.findDemandePayload(response);
 
-        if (!detail || typeof detail !== 'object' || !('id' in detail)) {
+        if (!detail) {
           this.error.set('La réponse du serveur ne contient pas le détail de cette demande.');
           this.loading.set(false);
           return;
         }
 
-        const demande = detail as DemandeDetail;
-        this.demande.set({
+        const demande = {
+          ...detail,
+          id: Number(detail.id ?? detail.demande_id ?? this.id),
+        } as DemandeDetail;
+        const normalized = {
           ...demande,
           destinations: Array.isArray(demande.destinations) ? demande.destinations : [],
           employes: Array.isArray(demande.employes) ? demande.employes : [],
           objets: Array.isArray(demande.objets) ? demande.objets : [],
-        });
+        };
+        this.demande.set(normalized);
         this.loading.set(false);
       });
+  }
+
+  /** Déplie les enveloppes JSON parfois ajoutées par les versions de l’API. */
+  private findDemandePayload(value: unknown, depth = 0): (Record<string, unknown> & { id?: number | string; demande_id?: number | string }) | null {
+    if (depth > 5 || value === null || typeof value !== 'object') {
+      return null;
+    }
+
+    if (Array.isArray(value)) {
+      return value.length ? this.findDemandePayload(value[0], depth + 1) : null;
+    }
+
+    const record = value as Record<string, unknown>;
+    if (record['id'] !== undefined || record['demande_id'] !== undefined) {
+      return record as Record<string, unknown> & { id?: number | string; demande_id?: number | string };
+    }
+
+    for (const key of ['data', 'demande', 'result', 'item', 'payload', 'attributes']) {
+      const nested = this.findDemandePayload(record[key], depth + 1);
+      if (nested) {
+        return nested;
+      }
+    }
+
+    return null;
   }
 
   protected retourHistorique(): void {
@@ -130,11 +193,20 @@ export class DetailDemandePage implements OnInit {
   }
 
   protected chauffeurNom(demande: DemandeDetail): string {
-    return [demande.chauffeur_prenom, demande.chauffeur_nom].filter(Boolean).join(' ') || '—';
+    const chauffeur = demande.course?.current_preparation?.chauffeur ?? demande.course?.chauffeur;
+    const utilisateur = chauffeur?.utilisateur;
+    const nomUtilisateur = [utilisateur?.prenom, utilisateur?.nom].filter(Boolean).join(' ');
+    return nomUtilisateur || chauffeur?.nom_complet
+      || [demande.course?.chauffeur_prenom, demande.course?.chauffeur_nom, demande.chauffeur_prenom, demande.chauffeur_nom].filter(Boolean).join(' ')
+      || '—';
   }
 
   protected vehiculeNom(demande: DemandeDetail): string {
-    return [demande.vehicule_marque, demande.vehicule_modele].filter(Boolean).join(' ') || '—';
+    const vehicule = demande.course?.current_preparation?.vehicule ?? demande.course?.vehicule;
+    const caracteristiques = [vehicule?.marque, vehicule?.modele].filter(Boolean).join(' ');
+    return [vehicule?.immatriculation, caracteristiques].filter(Boolean).join(' · ')
+      || [demande.course?.vehicule_marque, demande.course?.vehicule_modele, demande.vehicule_marque, demande.vehicule_modele].filter(Boolean).join(' ')
+      || '—';
   }
 
   protected statutClass(statut: string): string {

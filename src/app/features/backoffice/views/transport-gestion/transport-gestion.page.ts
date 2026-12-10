@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TransportService, ChauffeurTransport, VehiculeTransport, IndisponibiliteTransport, RessourceTransport } from '../../services/transport.service';
+import { TransportService, ChauffeurTransport, VehiculeTransport, IndisponibiliteTransport, RessourceTransport } from '@/core/services/transport.service';
 
 @Component({ selector: 'app-transport-gestion-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './transport-gestion.page.html', styleUrl: './transport-gestion.page.scss' })
 export class TransportGestionPage implements OnInit {

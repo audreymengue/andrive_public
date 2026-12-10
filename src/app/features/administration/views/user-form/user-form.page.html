@@ -51,11 +51,13 @@
         <div class="grid">
           <div class="field">
             <label for="admin-current-password">Votre mot de passe administrateur <span aria-hidden="true">*</span></label>
-            <input id="admin-current-password" type="password" formControlName="admin_current_password" autocomplete="current-password" />
+            <input id="admin-current-password" type="password" formControlName="admin_current_password" autocomplete="current-password" [class.is-invalid]="errorOf('admin_current_password')" />
+            @if (errorOf('admin_current_password'); as msg) { <p class="field-error" role="alert">{{ msg }}</p> }
           </div>
           <div class="field">
             <label for="creation-motif">Motif de création et d’affichage du mot de passe <span aria-hidden="true">*</span></label>
-            <textarea id="creation-motif" formControlName="motif" rows="2" maxlength="2000"></textarea>
+            <textarea id="creation-motif" formControlName="motif" rows="2" maxlength="2000" [class.is-invalid]="errorOf('motif')"></textarea>
+            @if (errorOf('motif'); as msg) { <p class="field-error" role="alert">{{ msg }}</p> }
           </div>
         </div>
         @if (createdUser(); as created) {
@@ -211,7 +213,7 @@
         <button type="button" class="btn btn-ghost" (click)="cancel()">Annuler</button>
         @if (mode !== 'detail') {
           <button type="submit" class="btn btn-primary" [disabled]="saving() || form.invalid">
-            {{ saving() ? 'Enregistrement…' : (createdUser() ? 'Réessayer d’afficher le mot de passe' : (mode === 'create' ? 'Créer l’utilisateur' : 'Enregistrer')) }}
+            {{ saving() ? 'Enregistrement…' : (createdUser() ? (createdRoleAssigned() ? 'Réessayer d’afficher le mot de passe' : 'Réessayer l’attribution du rôle') : (mode === 'create' ? 'Créer l’utilisateur' : 'Enregistrer')) }}
           </button>
         }
       </div>

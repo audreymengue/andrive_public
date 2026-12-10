@@ -53,7 +53,9 @@ body {
 
 router-outlet + * {
   display: block;
-  animation: page-enter 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  /* Keep the entry transform only while the animation runs. A persistent
+     transform creates a containing block and clips fixed-position dialogs. */
+  animation: page-enter 300ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 
 @keyframes page-enter {
@@ -168,3 +170,60 @@ router-outlet + * {
   backdrop-filter: blur(10px) saturate(125%);
   box-shadow: 0 12px 32px rgb(5 20 46 / 14%);
 }
+
+/* Fond commun clair et reposant pour les écrans de l’application. */
+:root { --app-canvas: #f4f5f7; }
+.main-layout,
+.main-layout__body,
+.content { background: #f4f5f7 !important; background-image: none !important; animation: none !important; }
+.topbar { background: #f4f5f7; border-bottom-color: #e7e9ed; }
+.dag-page,
+.aninf-animated-page:not(.page-historique) { background: #f4f5f7 !important; background-image: none !important; color: #172638 !important; }
+.dag-page::before,
+.dag-page::after,
+.aninf-animated-page:not(.page-historique)::before,
+.aninf-animated-page:not(.page-historique)::after { display: none !important; }
+.dag-page > header h1 { color: #172638 !important; text-shadow: none !important; }
+.dag-page > header :is(.eyebrow, .page-header__eyebrow, .subtitle, .page-header__subtitle, p:not(.eyebrow)) { color: #64748b !important; }
+.dag-page :is(.request-panel, .course-panel, .history-card, .draft-card, .course-sheet, .table-card, .alert-card, .panel, .request-card, .preparation-card, .state-card) {
+  border-color: #e4e7eb !important;
+  background: #fff !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 8px 24px rgb(28 39 54 / 5%) !important;
+}
+.page-historique { background: #f4f5f7 !important; background-image: none !important; color: #172638 !important; }
+.page-historique .suivi-fond { display: none !important; }
+.dashboard-home { background: #f4f5f7 !important; background-image: none !important; box-shadow: none !important; }
+.dashboard-background { display: none !important; }
+app-demande-sortie { background: #f4f5f7 !important; background-image: none !important; }
+app-demande-sortie .page__fond-images { display: none !important; }
+app-demande-sortie .page__header h1,
+app-demande-sortie .page__header p,
+app-demande-sortie .page__titre p { color: #172638 !important; text-shadow: none !important; }
+.dashboard-hero { border: 1px solid #e4e7eb !important; border-left: 4px solid #2563eb !important; border-radius: 1rem !important; background: #fff !important; color: #172638 !important; box-shadow: 0 8px 24px rgb(28 39 54 / 5%) !important; }
+.dashboard-hero :is(h1, h2, h3, p, span) { color: #172638 !important; text-shadow: none !important; }
+.dashboard-metrics { border-color: #e4e7eb !important; background: #fff !important; box-shadow: 0 8px 24px rgb(28 39 54 / 5%) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* Sidebar navigation: white labels, no underline, full-width items. */
+.sidebar__nav .nav-menu { list-style: none !important; width: 100%; margin: 0; padding: 0; }
+.sidebar__nav .nav-menu--nested { width: 100%; margin: .32rem 0 0 .15rem; padding: .12rem 0 .12rem .7rem; border-left: 1px solid rgb(220 233 255 / 40%); }
+.sidebar__nav .nav-menu__item { width: 100%; list-style: none !important; }
+.sidebar__nav .nav-menu__link { display: flex; width: 100%; min-height: 2.85rem; box-sizing: border-box; align-items: center; gap: .68rem; padding: .52rem .72rem; border: 1px solid transparent; border-radius: .68rem; background: transparent; color: #f7f9ff !important; font-size: .9rem; font-weight: 520; line-height: 1.35; text-decoration: none !important; }
+.sidebar__nav .nav-menu__link:visited { color: #f7f9ff !important; }
+.sidebar__nav .nav-menu__link:hover { border-color: rgb(255 255 255 / 10%); background: rgb(255 255 255 / 9%); color: #fff !important; text-decoration: none !important; }
+.sidebar__nav .nav-menu__item--active > .nav-menu__link,
+.sidebar__nav .nav-menu__link--active { border-color: rgb(255 255 255 / 10%); background: rgb(219 233 255 / 24%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%); color: #fff !important; font-weight: 650; text-decoration: none !important; }
+.sidebar__nav .nav-menu__group-label { min-height: 2.15rem; padding: .32rem .55rem; color: rgb(226 237 255 / 66%); font-size: .68rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+.sidebar__nav .nav-menu__icon { flex: 0 0 1.3rem; color: #e5efff !important; font-size: 1rem; }
+
+.sidebar__nav .nav-menu,
+.sidebar__nav .nav-menu--nested { display: flex; flex-direction: column; gap: .3rem; }
+.sidebar__nav .nav-menu__item--group,
+.sidebar__nav .nav-menu__item--missions { margin: .28rem 0 .2rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.sidebar__nav .nav-menu__group-label { display: flex; align-items: center; gap: .58rem; }
+.sidebar__nav .nav-menu__item--active > .nav-menu__link,
+.sidebar__nav .nav-menu__link--active { position: relative; }
+.sidebar__nav .nav-menu__link--active::before { position: absolute; top: .45rem; bottom: .45rem; left: -.72rem; width: 3px; border-radius: 3px; background: #e3edff; content: ''; }
+.sidebar__nav .nav-menu__link .nav-menu__icon { display: inline-grid; flex: 0 0 1.3rem; place-items: center; color: #e5efff !important; font-size: 1rem; }
+.sidebar__nav .nav-menu__link--active .nav-menu__icon { color: #fff !important; }

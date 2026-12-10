@@ -3,7 +3,7 @@
     <button type="button" class="back-link" (click)="retour()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Retour aux missions</button>
     @if (course(); as item) {
       <p class="eyebrow">ESPACE CHAUFFEUR</p>
-      <div class="title-row"><div><h1>Course CR-{{ item.id }}</h1><p class="subtitle">Consultez le trajet et mettez à jour l’exécution de votre course.</p></div><span class="status" [class.status--running]="item.statut_execution === 'EN_COURS'">{{ statutLabel() }}</span></div>
+      <div class="title-row"><div><h1>Course CR-{{ item.id }}</h1></div><span class="status" [class.status--running]="item.statut_execution === 'EN_COURS'">{{ statutLabel() }}</span></div>
     }
   </header>
 
@@ -17,13 +17,15 @@
       <section class="sheet-section">
         <div class="section-heading"><div><p class="eyebrow">AFFECTATION CONFIRMÉE</p><h2>Horaires et ressources</h2></div><span class="version">Préparation v{{ item.version_preparation ?? 1 }}</span></div>
         <div class="facts">
+          <div class="fact"><span>Chauffeur affecté par la DAG</span><strong>{{ chauffeurAffecte() }}</strong></div>
+          <div class="fact"><span>Véhicule affecté par la DAG</span><strong>{{ vehiculeAffecte() }}</strong></div>
           <div class="fact"><span>Début prévu</span><strong>{{ item.plan?.occupation_debut_prevue ? (item.plan?.occupation_debut_prevue | date:'dd/MM/yyyy à HH:mm') : '—' }}</strong></div>
           <div class="fact"><span>Fin prévue</span><strong>{{ item.plan?.occupation_fin_prevue ? (item.plan?.occupation_fin_prevue | date:'dd/MM/yyyy à HH:mm') : '—' }}</strong></div>
           <div class="fact"><span>Chargement vérifié</span><strong>{{ item.plan?.chargement_confirme ? 'Oui' : 'Non' }}</strong></div>
           @if (item.demarree_a) { <div class="fact"><span>Départ réel</span><strong>{{ item.demarree_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
           @if (item.terminee_a) { <div class="fact"><span>Fin réelle</span><strong>{{ item.terminee_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
-          @if (item.chauffeur_libere_a) { <div class="fact"><span>Chauffeur libéré à</span><strong>{{ item.chauffeur_libere_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
-          @if (item.vehicule_libere_a) { <div class="fact"><span>Véhicule libéré à</span><strong>{{ item.vehicule_libere_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
+          @if (item.chauffeur_libere_a) { <div class="fact"><span>Chauffeur disponible depuis</span><strong>{{ item.chauffeur_libere_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
+          @if (item.vehicule_libere_a) { <div class="fact"><span>Véhicule disponible depuis</span><strong>{{ item.vehicule_libere_a | date:'dd/MM/yyyy à HH:mm' }}</strong></div> }
         </div>
       </section>
 
@@ -34,9 +36,21 @@
         } @else { <p class="muted">Aucun arrêt n’est renseigné sur cette course.</p> }
       </section>
 
-      @if (item.demande_ids?.length) {
-        <section class="sheet-section"><div class="section-heading"><div><p class="eyebrow">DEMANDES LIÉES</p><h2>Références</h2></div><span class="count">{{ item.demande_ids?.length }} demande(s)</span></div>
-          <ul class="request-list">@for (id of item.demande_ids; track id) { <li>Demande #{{ id }}</li> }</ul>
+      @if (demandeIds(item).length) {
+        <section class="sheet-section"><div class="section-heading"><div><p class="eyebrow">DEMANDES LIÉES</p><h2>Informations des demandes</h2></div><span class="count">{{ demandeIds(item).length }} demande(s)</span></div>
+          @if (demandesLoading()) { <p class="muted">Chargement des informations des demandes…</p> }
+          @else if (demandeDetails().length) {
+            @for (demande of demandeDetails(); track demande.id) {
+              <article class="request-detail">
+                <h3>{{ demande.reference || 'Demande #' + demande.id }}</h3>
+                <div class="facts">
+                  <div class="fact"><span>Demandeur</span><strong>{{ nomDemandeur(demande) }}</strong></div>
+                  <div class="fact"><span>Passager(s)</span><strong>{{ nomsPassagers(demande).join(', ') || 'Non renseigné' }}</strong></div>
+                  <div class="fact"><span>Motif</span><strong>{{ demande.motif || 'Non précisé' }}</strong></div>
+                </div>
+              </article>
+            }
+          } @else { <p class="muted">Les informations détaillées des demandes ne sont pas disponibles pour cette course.</p> }
         </section>
       }
 

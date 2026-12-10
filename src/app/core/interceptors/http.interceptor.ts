@@ -1,16 +1,16 @@
 import { HttpHandlerFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { environment } from '../../../environments/environment';
 import { CoreService } from '../services/core.service';
+import { getApiUrl } from '../config/api-config';
 
 // HttpRequestInterceptor to inject the token in the header of the request
 export function HttpInterceptor(request: HttpRequest<any>, next: HttpHandlerFn) {
   const coreService = inject(CoreService);
   const token = coreService.getToken;
   const isAuth = coreService.isAuthenticated();
-  const apiRegex = new RegExp(`^${environment.apiUrl}`);
+  const apiUrl = getApiUrl();
 
-  if (apiRegex.test(request.url)) {
+  if (request.url === apiUrl || request.url.startsWith(`${apiUrl}/`)) {
     if (isAuth && token) {
       const authReq = request.clone({
         setHeaders: {

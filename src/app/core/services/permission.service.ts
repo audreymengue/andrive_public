@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { environment } from '../../../../environments/environment';
+import { getApiUrl } from '../config/api-config';
 
 export interface Permission {
   id: number;
@@ -22,7 +22,7 @@ interface ApiResponse<T> {
 export class PermissionService {
 
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiUrl}/permissions`;
+  private readonly baseUrl = `${getApiUrl()}/permissions`;
 
   // GET /api/permissions
   list(): Observable<Permission[]> {

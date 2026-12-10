@@ -52,3 +52,242 @@
   font-size: 1.125rem;
   opacity: 0.95;
 }
+
+
+/* Chaque espace est présenté comme un groupe autonome dans le panneau latéral. */
+.nav-menu { gap: .45rem; }
+.nav-menu--nested {
+  gap: .18rem;
+  margin-top: .35rem;
+  padding: .15rem .25rem .25rem;
+  border: 0;
+}
+.nav-menu__item { min-width: 0; }
+.nav-menu__item--group {
+  margin-top: .2rem;
+  padding: .22rem .28rem .35rem;
+  border: 1px solid rgb(255 255 255 / 11%);
+  border-radius: .9rem;
+  background: rgb(7 28 86 / 13%);
+  transition: background .18s ease, border-color .18s ease;
+}
+.nav-menu__item--group:hover,
+.nav-menu__item--group.nav-menu__item--active {
+  border-color: rgb(255 255 255 / 22%);
+  background: rgb(7 28 86 / 20%);
+}
+.nav-menu__link,
+.nav-menu__group-label {
+  min-height: 2.65rem;
+  gap: .7rem;
+  padding: .58rem .72rem;
+  border-radius: .68rem;
+  transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+.nav-menu__link:hover { transform: translateX(2px); }
+.nav-menu__item--group > .nav-menu__group-label {
+  min-height: 2.4rem;
+  padding: .45rem .7rem .35rem;
+  color: rgb(225 235 255 / 80%);
+  font-size: .67rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+}
+.nav-menu__item--group > .nav-menu__group-label .nav-menu__icon { color: #a8c7ff; }
+.nav-menu__item--group .nav-menu__link { font-size: .88rem; font-weight: 550; }
+.nav-menu__item--active > .nav-menu__link,
+.nav-menu__link--active {
+  position: relative;
+  background: linear-gradient(100deg, #fff 0%, #edf4ff 100%);
+  box-shadow: 0 5px 14px rgb(7 25 74 / 18%);
+  color: #173b98;
+  font-weight: 750;
+}
+.nav-menu__item--active > .nav-menu__link .nav-menu__icon,
+.nav-menu__link--active .nav-menu__icon { color: #2457c5; }
+.nav-menu__link--active::before {
+  position: absolute;
+  top: .48rem;
+  bottom: .48rem;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #3b82f6;
+  content: '';
+}
+.nav-menu__icon { display: inline-grid; flex: 0 0 1.25rem; place-items: center; font-size: 1.05rem; }
+
+
+/* Repère visuel dédié à l'espace chauffeur. */
+.nav-menu__item--missions {
+  padding: .35rem .32rem .5rem;
+  border-color: rgb(191 219 254 / 24%);
+  background: linear-gradient(155deg, rgb(10 36 105 / 42%), rgb(11 48 128 / 22%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+.nav-menu__item--missions > .nav-menu__group-label {
+  min-height: 2.8rem;
+  gap: .75rem;
+  padding: .42rem .65rem .62rem;
+  border-bottom: 1px solid rgb(255 255 255 / 13%);
+  color: #e5efff;
+  font-size: .69rem;
+  letter-spacing: .15em;
+}
+.nav-menu__item--missions > .nav-menu__group-label .nav-menu__icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-basis: 2rem;
+  border: 1px solid rgb(191 219 254 / 25%);
+  border-radius: .62rem;
+  background: rgb(111 164 255 / 16%);
+  color: #c8ddff;
+  font-size: 1rem;
+}
+.nav-menu__item--missions > .nav-menu {
+  margin-top: .45rem;
+  padding: .15rem .05rem 0;
+  gap: .25rem;
+}
+.nav-menu__item--missions .nav-menu__link {
+  min-height: 3rem;
+  gap: .72rem;
+  padding: .52rem .62rem;
+  border: 1px solid transparent;
+  border-radius: .72rem;
+  color: #edf4ff;
+  font-size: .87rem;
+  line-height: 1.32;
+}
+.nav-menu__item--missions .nav-menu__link .nav-menu__icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-basis: 2rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: .62rem;
+  background: rgb(255 255 255 / 8%);
+  color: #d5e5ff;
+  font-size: .95rem;
+}
+.nav-menu__item--missions .nav-menu__link:hover {
+  transform: translateX(2px);
+  border-color: rgb(255 255 255 / 15%);
+  background: rgb(255 255 255 / 9%);
+}
+.nav-menu__item--missions .nav-menu__link--active {
+  border-color: rgb(255 255 255 / 75%);
+  background: linear-gradient(110deg, #fff, #eaf2ff);
+  color: #173b98;
+  box-shadow: 0 6px 16px rgb(5 22 70 / 22%);
+}
+.nav-menu__item--missions .nav-menu__link--active .nav-menu__icon {
+  border-color: #d2e2ff;
+  background: #e8f1ff;
+  color: #2457c5;
+}
+
+/* Hiérarchie plus légère, inspirée du nouveau panneau latéral. */
+.nav-menu { gap: .28rem; }
+.nav-menu--nested {
+  gap: .22rem;
+  margin: .35rem 0 0 .2rem;
+  padding: .12rem 0 .15rem .65rem;
+  border-left: 1px solid rgb(220 233 255 / 43%);
+}
+.nav-menu__item--group,
+.nav-menu__item--missions {
+  margin: .35rem 0 .25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.nav-menu__item--group:hover,
+.nav-menu__item--group.nav-menu__item--active,
+.nav-menu__item--missions:hover,
+.nav-menu__item--missions.nav-menu__item--active {
+  border-color: transparent;
+  background: transparent;
+}
+.nav-menu__item--group > .nav-menu__group-label,
+.nav-menu__item--missions > .nav-menu__group-label {
+  min-height: 2.15rem;
+  gap: .58rem;
+  padding: .35rem .55rem;
+  border: 0;
+  color: rgb(218 231 255 / 62%);
+  font-size: .68rem;
+  font-weight: 750;
+  letter-spacing: .13em;
+}
+.nav-menu__item--group > .nav-menu__group-label .nav-menu__icon,
+.nav-menu__item--missions > .nav-menu__group-label .nav-menu__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-basis: 1.15rem;
+  border: 0;
+  background: transparent;
+  color: rgb(218 231 255 / 64%);
+  font-size: .95rem;
+}
+.nav-menu__item--missions > .nav-menu { margin: .18rem 0 0 .2rem; padding-left: .65rem; }
+.nav-menu__item--group .nav-menu__link,
+.nav-menu__item--missions .nav-menu__link,
+.nav-menu__link {
+  min-height: 2.75rem;
+  gap: .65rem;
+  padding: .5rem .7rem;
+  border: 1px solid transparent;
+  border-radius: .62rem;
+  color: rgb(248 250 255 / 91%);
+  font-size: .9rem;
+  font-weight: 500;
+  line-height: 1.32;
+}
+.nav-menu__item--missions .nav-menu__link .nav-menu__icon,
+.nav-menu__icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-basis: 1.25rem;
+  border: 0;
+  background: transparent;
+  color: rgb(231 240 255 / 85%);
+  font-size: 1rem;
+}
+.nav-menu__item--group .nav-menu__link:hover,
+.nav-menu__item--missions .nav-menu__link:hover,
+.nav-menu__link:hover {
+  transform: none;
+  border-color: rgb(255 255 255 / 8%);
+  background: rgb(255 255 255 / 8%);
+  color: #fff;
+}
+.nav-menu__item--active > .nav-menu__link,
+.nav-menu__link--active,
+.nav-menu__item--missions .nav-menu__link--active {
+  position: relative;
+  border-color: rgb(255 255 255 / 9%);
+  background: rgb(217 231 255 / 24%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%);
+  color: #fff;
+  font-weight: 650;
+}
+.nav-menu__item--active > .nav-menu__link::before,
+.nav-menu__link--active::before {
+  top: .45rem;
+  bottom: .45rem;
+  left: -.65rem;
+  width: 3px;
+  border-radius: 3px;
+  background: #dce9ff;
+}
+.nav-menu__item--active > .nav-menu__link .nav-menu__icon,
+.nav-menu__link--active .nav-menu__icon,
+.nav-menu__item--missions .nav-menu__link--active .nav-menu__icon {
+  border-color: transparent;
+  background: transparent;
+  color: #fff;
+}

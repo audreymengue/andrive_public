@@ -6,11 +6,25 @@
         <h1>Demandes à traiter</h1>
       </div>
       <div class="page-header__actions">
+        <button type="button" class="button button--secondary" (click)="ouvrirHistoriqueChauffeurs()"><i class="bi bi-people" aria-hidden="true"></i> Historique des chauffeurs</button>
         <button type="button" class="button button--secondary" (click)="ouvrirHistorique()"><i class="bi bi-archive" aria-hidden="true"></i> Historique traité</button>
       </div>
     </div>
-    <p class="page-header__subtitle">Sélectionnez une ou plusieurs demandes, puis préparez leur course dans un écran dédié.</p>
   </header>
+
+  @if (notificationDemandeId() !== null) {
+    <div class="notification-target" role="status">
+      <span>Demande reçue par notification : <strong>{{ notificationDemandeReference() }}</strong></span>
+      <button type="button" class="button button--secondary" (click)="afficherToutesLesDemandes()">Afficher toutes les demandes</button>
+    </div>
+  }
+
+  <section class="overview-metrics" aria-label="Indicateurs des demandes" [attr.aria-busy]="loadingDemandes()">
+    <article class="overview-metric overview-metric--blue"><span class="overview-metric__icon"><i class="bi bi-inboxes" aria-hidden="true"></i></span><div><small>Demandes à traiter</small><strong>{{ totalDemandes() }}</strong><span>Total reçu de l’API</span></div></article>
+    <article class="overview-metric overview-metric--amber"><span class="overview-metric__icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span><div><small>Urgentes</small><strong>{{ urgentCount() }}</strong><span>Sur la page courante</span></div></article>
+    <article class="overview-metric overview-metric--cyan"><span class="overview-metric__icon"><i class="bi bi-flag" aria-hidden="true"></i></span><div><small>Prioritaires</small><strong>{{ priorityCount() }}</strong><span>Sur la page courante</span></div></article>
+    <article class="overview-metric overview-metric--green"><span class="overview-metric__icon"><i class="bi bi-check2-square" aria-hidden="true"></i></span><div><small>Sélectionnées</small><strong>{{ selectedDemandeIds().size }}</strong><span>Pour préparer une course</span></div></article>
+  </section>
 
 
   <div class="treatment-layout" [class.has-detail]="loadingDemandeDetail() || !!demandeDetailError() || !!selectedDemandeDetail()">
@@ -72,7 +86,7 @@
                 </th>
                 <th scope="col">Demande</th>
                 <th scope="col">Direction</th>
-                <th scope="col">Service</th>
+                <th scope="col">Service / rattachement</th>
                 <th scope="col">Départ</th>
                 <th scope="col">Priorité</th>
                 <th scope="col">Statut</th>
@@ -84,13 +98,13 @@
                 <tr><td colspan="8" class="table-state"><span class="spinner" aria-hidden="true"></span> Chargement des demandes…</td></tr>
               } @else {
                 @for (demande of visibleDemandes(); track demande.id) {
-                  <tr [class.is-selected]="isSelected(demande.id)" [class.is-focused]="selectedDemandeDetail()?.id === demande.id" (click)="showMiniFiche(demande)">
+                  <tr [class.is-selected]="isSelected(demande.id)" [class.is-focused]="notificationDemandeId() === demande.id || selectedDemandeDetail()?.id === demande.id" (click)="showMiniFiche(demande)">
                     <td class="checkbox-column">
                       <input type="checkbox" [attr.aria-label]="'Inclure la demande ' + demande.reference" [checked]="isSelected(demande.id)" [disabled]="loadingDemandes()" (click)="$event.stopPropagation()" (change)="toggleDemande(demande.id, $any($event.target).checked)" />
                     </td>
                     <td><strong class="request-ref">{{ demande.reference }}</strong></td>
                     <td>{{ demande.direction?.nom || '—' }}</td>
-                    <td>{{ demande.service?.nom || '—' }}</td>
+                    <td>{{ demande.service?.nom || demande.rattachement_direction?.nom || '—' }}</td>
                     <td>
                       <span class="cell-primary">{{ demande.date_depart ? (demande.date_depart | date:'dd/MM/yyyy') : '—' }}</span>
                       <span class="cell-secondary">{{ demande.heure_depart || 'Heure non précisée' }}</span>
@@ -159,7 +173,7 @@
           <div><span class="course-panel__label">FICHE DE LA DEMANDE</span><h2>{{ demande.reference }}</h2></div>
           <button type="button" class="selected-item__remove" (click)="closeMiniFiche()" aria-label="Fermer la fiche" title="Fermer"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
-        <div class="mini-detail-status"><span class="status-pill" [ngClass]="statutClass(demande.statut)">{{ statutLabel(demande.statut) }}</span><span>{{ demande.direction?.nom || 'Direction non précisée' }} · {{ demande.service?.nom || 'Aucun service' }}</span></div>
+        <div class="mini-detail-status"><span class="status-pill" [ngClass]="statutClass(demande.statut)">{{ statutLabel(demande.statut) }}</span><span>{{ demande.direction?.nom || 'Direction non précisée' }} · {{ demande.service?.nom || demande.rattachement_direction?.nom || 'Aucun service ou rattachement' }}</span></div>
         <div class="mini-detail-grid">
           <div class="mini-detail-item"><span>Demandeur</span><strong>{{ demande.demandeur?.prenom }} {{ demande.demandeur?.nom }}</strong></div>
           <div class="mini-detail-item"><span>Type de sortie</span><strong>{{ demande.type_sortie?.libelle || '—' }}</strong></div>

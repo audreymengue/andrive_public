@@ -2,10 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
-import { environment } from '../../../../environments/environment';
-import { Permission, Role } from '../models/user.model';
+import { getApiUrl } from '../config/api-config';
+import { Permission, Role } from '../../features/administration/models/user.model';
 
-export type { Permission, Role } from '../models/user.model';
+export type { Permission, Role } from '../../features/administration/models/user.model';
 
 export interface CreateRoleDto {
   nom: string;
@@ -30,8 +30,8 @@ interface ApiResponse<T> {
 @Injectable({ providedIn: 'root' })
 export class RoleService {
   private readonly http = inject(HttpClient);
-  private readonly rolesUrl = `${environment.apiUrl}/roles`;
-  private readonly permissionsUrl = `${environment.apiUrl}/permissions`;
+  private readonly rolesUrl = `${getApiUrl()}/roles`;
+  private readonly permissionsUrl = `${getApiUrl()}/permissions`;
 
   /** Forme enveloppée attendue par la page apportée par feature/role-api. */
   getRoles(): Observable<ApiResponse<Role[]>> {

@@ -4,7 +4,6 @@
     <div class="page-header__title">
       <span class="eyebrow">GESTION</span>
       <h1>Registre des chauffeurs</h1>
-      <p>Consultez les comptes enregistrés avec le rôle chauffeur.</p>
     </div>
   </header>
 
@@ -22,6 +21,9 @@
       <input type="search" formControlName="search" placeholder="Rechercher par nom ou prénom..." />
     </label>
     <span class="record-count">{{ total() }} chauffeur(s)</span>
+    <button type="button" class="secondary-button history-download-button" (click)="exporterToutHistorique()" [disabled]="coursesEnChargement() || coursesIndisponibles() || toutesLesCourses().length === 0">
+      <i class="bi bi-download" aria-hidden="true"></i> Télécharger tout l’historique (CSV)
+    </button>
   </div>
 
   <div class="table-card" [attr.aria-busy]="loading()">
@@ -102,13 +104,20 @@
       } @else if (historyCourses().length === 0) {
         <div class="empty-state history-empty"><i class="bi bi-car-front" aria-hidden="true"></i><p>Aucune course n’a été affectée à ce chauffeur.</p></div>
       } @else {
-        <div class="driver-course-list">
-          @for (course of historyCourses(); track course.id) {
-            <article class="driver-course-item">
-              <div class="driver-course-item__main"><strong>Course CR-{{ course.id }}</strong><span [class]="courseClass(course)">{{ courseLabel(course) }}</span></div>
-              <p>Début prévu : {{ course.plan?.occupation_debut_prevue || 'Non renseigné' }}</p>
-              <button type="button" class="detail-link" (click)="ouvrirCourse(course)">Consulter la course <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
-            </article>
+        <div class="driver-course-months">
+          @for (month of coursesParMois(); track month.key) {
+            <section class="driver-course-month">
+              <header><h3>{{ month.label }}</h3><span>{{ month.courses.length }} course{{ month.courses.length === 1 ? '' : 's' }}</span></header>
+              <div class="driver-course-list">
+                @for (course of month.courses; track course.id) {
+                  <article class="driver-course-item">
+                    <div class="driver-course-item__main"><strong>Course CR-{{ course.id }}</strong><span [class]="courseClass(course)">{{ courseLabel(course) }}</span></div>
+                    <p>{{ courseDateLabel(course) }} · {{ vehiculeCourse(course) }}</p>
+                    <button type="button" class="detail-link" (click)="ouvrirCourse(course)">Consulter la course <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+                  </article>
+                }
+              </div>
+            </section>
           }
         </div>
       }

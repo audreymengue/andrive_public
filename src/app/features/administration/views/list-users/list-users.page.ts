@@ -32,9 +32,9 @@ import {
   isActif,
   roleNames,
 } from '../../models/user.model';
-import { FlashService } from '../../services/flash.service';
-import { UserService } from '../../services/user.service';
-import { RoleService, Role } from '../../services/role.service';
+import { FlashService } from '@/core/services/flash.service';
+import { UserService } from '@/core/services/user.service';
+import { RoleService, Role } from '@/core/services/role.service';
 
 interface ContextMenu {
   x: number;
@@ -102,6 +102,7 @@ export class ListUsersPage {
   protected readonly roleNames = roleNames;
 
   private readonly refresh$ = new Subject<void>();
+  private initialLoad = true;
 
   constructor() {
     this.roleService.getRoles().subscribe({
@@ -147,9 +148,19 @@ export class ListUsersPage {
       )
       .subscribe({
         next: (res: Paginated<User>) => {
-          this.users.set(res.data);
           this.total.set(res.meta.total);
           this.lastPage.set(Math.max(1, res.meta.last_page));
+          if (this.initialLoad) {
+            this.initialLoad = false;
+            if (this.lastPage() > 1) {
+              this.page.set(this.lastPage());
+              this.refresh$.next();
+              return;
+            }
+          }
+          // Les nouveaux comptes sont ajoutés en fin de liste par l’API.
+          // Les placer en tête de la page rend les derniers chauffeurs visibles immédiatement.
+          this.users.set([...res.data].reverse());
           this.loading.set(false);
         },
       });
@@ -274,9 +285,10 @@ export class ListUsersPage {
     this.resetPasswordTarget.set({ ...target, revealError: undefined });
     this.api.resetPassword(target.user.id, { version: target.user.lock_version ?? 0, motif, currentPassword }).subscribe({
       next: (updatedUser) => {
-        this.replace(updatedUser);
-        this.resetPasswordTarget.set({ user: updatedUser, resetCompleted: true });
-        this.revealResetPassword(updatedUser, motif, currentPassword);
+        const refreshedUser: User = { ...target.user, ...updatedUser };
+        this.replace(refreshedUser);
+        this.resetPasswordTarget.set({ user: refreshedUser, resetCompleted: true });
+        this.revealResetPassword(refreshedUser, motif, currentPassword);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);

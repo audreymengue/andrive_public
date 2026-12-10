@@ -125,15 +125,27 @@ export class CoreService {
    * Vérifie si l'utilisateur possède un rôle.
    */
  hasRole(role: string): boolean {
-  return this.currentUser()?.roles?.some(r => r.nom === role) ?? false;
+  const expected = role.trim().toLocaleLowerCase();
+  return this.currentUser()?.roles?.some(r => r.nom?.trim().toLocaleLowerCase() === expected) ?? false;
 }
+
+  homeRoute(): string {
+    if (this.hasRole('super_admin') || this.hasRole('dag') || this.hasRole('chauffeur') || this.hasRole('pool_chauffeur')) {
+      return '/dashboard';
+    }
+    if (this.hasRole('agent') || this.hasRole('demandeur')) {
+      return '/dashboard/demandes/transport';
+    }
+    return '/dashboard';
+  }
 
   /**
    * Vérifie si l'utilisateur possède une permission.
    */
  hasPermission(permission: string): boolean {
+  const expected = permission.trim().toLocaleLowerCase();
   return this.currentUser()?.roles?.some(r =>
-    r.permissions?.some(p => p.code === permission)
+    r.permissions?.some(p => p.code?.trim().toLocaleLowerCase() === expected)
   ) ?? false;
  }
 }

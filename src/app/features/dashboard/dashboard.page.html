@@ -1,31 +1,431 @@
-<section class="dashboard-home">
+<section class="dashboard-home" [class.dashboard-home--driver]="isChauffeur()" [class.dashboard-home--analytics]="isDashboardAnalytics() && !isChauffeur()" [class.dashboard-home--gestionnaire]="isGestionnaire()">
   <div class="dashboard-background" aria-hidden="true">
     <img class="background-slide slide-one" src="/images/dashboard-minibus-cote.png" alt="" />
     <img class="background-slide slide-two" src="/images/dashboard-minibus-face.png" alt="" />
     <img class="background-slide slide-three" src="/images/dashboard-minibus-avant.png" alt="" />
     <img class="background-slide slide-four" src="/images/dashboard-minibus-flotte.png" alt="" />
   </div>
-  <header class="dashboard-hero">
-    <div class="hero-copy">
-      <span class="hero-eyebrow">ANINF · GESTION DES SORTIES</span>
-      <h2>Bienvenue</h2>
-      <p>
-        Gérez efficacement vos demandes et suivez vos missions en temps réel.
-      </p>
+  @if (!isGestionnaire()) {
+    <header class="dashboard-hero">
+      <div class="hero-copy">
+        @if (isChauffeur()) {
+          <span class="hero-eyebrow">ESPACE CHAUFFEUR</span>
+          <h2>Tableau de bord des missions</h2>
+        } @else if (isDemandeur()) {
+          <span class="hero-eyebrow">ESPACE DEMANDEUR</span>
+          <h2>Tableau de bord des demandes</h2>
+        } @else {
+          <h2>Bienvenue</h2>
+        }
+      </div>
+      <div class="hero-actions">
+        @if (isChauffeur()) {
+          <button type="button" class="hero-secondary-button" (click)="chargerCoursesChauffeur()" [disabled]="metricsLoading()">
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser
+          </button>
+        }
+      </div>
+    </header>
+  }
+  @if (isGestionnaire() && coreService.hasRole('super_admin')) {
+    <div class="dashboard-manager-toolbar">
+      <button type="button" class="hero-secondary-button" (click)="renouvelerMotDePasse()">Renouveler mon mot de passe</button>
     </div>
+  }
 
-    <div class="hero-actions">
-      @if (coreService.hasRole('super_admin')) {
-        <button
-          type="button"
-          class="hero-secondary-button"
-          (click)="renouvelerMotDePasse()"
-        >
-          Renouveler mon mot de passe
-        </button>
+  @if (exportError()) {
+    <div class="driver-analytics-error" role="alert">{{ exportError() }}</div>
+  }
+
+  @if (isChauffeur()) {
+    <section class="driver-analytics" aria-label="Statistiques des missions" [attr.aria-busy]="metricsLoading()">
+      <ng-template #statusChartContent>
+        <div class="driver-chart-card__body driver-chart-card__body--donut">
+          <div class="driver-donut" [style.background]="statusDonutBackground()" role="img" aria-label="Répartition des missions selon leur statut">
+            <div class="driver-donut__hole"><strong>{{ chauffeurCourses().length }}</strong><span>missions</span></div>
+          </div>
+          <ul class="driver-legend">
+            @for (item of missionStatusChart(); track item.label) {
+              <li><span class="driver-legend__label"><i [style.background-color]="item.color"></i>{{ item.label }}</span><strong>{{ item.value }}</strong></li>
+            }
+          </ul>
+        </div>
+      </ng-template>
+
+      <ng-template #stopsChartContent>
+        <div class="driver-chart-card__body driver-chart-card__body--donut">
+          <div class="driver-pie" [style.background]="stopsPieBackground()" role="img" aria-label="Répartition des missions selon le nombre d’arrêts"></div>
+          <ul class="driver-legend">
+            @for (item of stopCountChart(); track item.label) {
+              <li><span class="driver-legend__label"><i [style.background-color]="item.color"></i>{{ item.label }}</span><strong>{{ item.value }}</strong></li>
+            }
+          </ul>
+        </div>
+      </ng-template>
+
+      <ng-template #locationsChartContent>
+        @if (departureLocations().length) {
+          <ul class="driver-location-list">
+            @for (location of departureLocations(); track location.label) {
+              <li>
+                <div><span>{{ location.label }}</span><strong>{{ location.value }}</strong></div>
+                <span class="driver-location-list__track"><i [style.width.%]="location.percent"></i></span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="driver-chart-empty">Aucun lieu de départ renseigné.</p>
+        }
+      </ng-template>
+
+      <ng-template #weekdaysChartContent>
+        <div class="driver-weekday-chart" role="img" aria-label="Nombre de missions par jour de la semaine">
+          @for (day of weekdayChart(); track day.label) {
+            <div class="driver-weekday-chart__column">
+              <strong>{{ day.value }}</strong>
+              <span class="driver-weekday-chart__track"><i [style.height.%]="day.percent"></i></span>
+              <small>{{ day.label }}</small>
+            </div>
+          }
+        </div>
+      </ng-template>
+
+      @if (chauffeurError()) {
+        <div class="driver-analytics-error" role="alert">
+          <span>{{ chauffeurError() }}</span>
+          <button type="button" class="driver-retry" (click)="chargerCoursesChauffeur()">Réessayer</button>
+        </div>
+      } @else if (metricsLoading()) {
+        <div class="driver-chart-grid" aria-label="Chargement des statistiques">
+          @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
+            <article class="driver-chart-card driver-chart-card--loading"><span></span><span></span><span></span></article>
+          }
+        </div>
+      } @else {
+        <section class="driver-kpis" aria-label="Indicateurs clés des missions">
+          @for (kpi of missionKpis(); track kpi.label) {
+            <article class="driver-kpi" [class]="'driver-kpi driver-kpi--' + kpi.tone">
+              <span class="driver-kpi__icon"><i [class]="kpi.icon" aria-hidden="true"></i></span>
+              <div><small>{{ kpi.label }}</small><strong>{{ kpi.value }}</strong></div>
+            </article>
+          }
+        </section>
+
+        <div class="driver-chart-grid">
+          <article class="driver-chart-card driver-chart-card--interactive" role="button" tabindex="0" aria-label="Agrandir le graphique Missions par statut" (click)="ouvrirGraphique('status')" (keydown.enter)="ouvrirGraphique('status')" (keydown.space)="ouvrirGraphique('status'); $event.preventDefault()">
+            <header><h3>Missions par statut</h3><span>Répartition</span></header>
+            <ng-container [ngTemplateOutlet]="statusChartContent" />
+          </article>
+
+          <article class="driver-chart-card driver-chart-card--interactive" role="button" tabindex="0" aria-label="Agrandir le graphique Répartition des trajets" (click)="ouvrirGraphique('stops')" (keydown.enter)="ouvrirGraphique('stops')" (keydown.space)="ouvrirGraphique('stops'); $event.preventDefault()">
+            <header><h3>Répartition des trajets</h3><span>Selon les arrêts</span></header>
+            <ng-container [ngTemplateOutlet]="stopsChartContent" />
+          </article>
+
+          <article class="driver-chart-card driver-chart-card--interactive" role="button" tabindex="0" aria-label="Agrandir le graphique Principaux départs" (click)="ouvrirGraphique('locations')" (keydown.enter)="ouvrirGraphique('locations')" (keydown.space)="ouvrirGraphique('locations'); $event.preventDefault()">
+            <header><h3>Principaux départs</h3><span>Par lieu</span></header>
+            <ng-container [ngTemplateOutlet]="locationsChartContent" />
+          </article>
+
+          <article class="driver-chart-card driver-chart-card--interactive" role="button" tabindex="0" aria-label="Agrandir le graphique Départs par jour" (click)="ouvrirGraphique('weekdays')" (keydown.enter)="ouvrirGraphique('weekdays')" (keydown.space)="ouvrirGraphique('weekdays'); $event.preventDefault()">
+            <header><h3>Départs par jour</h3><span>Jour de la semaine</span></header>
+            <ng-container [ngTemplateOutlet]="weekdaysChartContent" />
+          </article>
+        </div>
+
       }
+
+      @if (selectedChart(); as chart) {
+        <div class="driver-chart-modal-backdrop" role="presentation" (click)="fermerGraphique()">
+          <section class="driver-chart-modal" role="dialog" aria-modal="true" aria-labelledby="driver-chart-modal-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="fermerGraphique()">
+            <header>
+              <div><span>STATISTIQUES DES MISSIONS</span><h2 id="driver-chart-modal-title">{{ titreGraphique() }}</h2></div>
+              <button type="button" aria-label="Fermer le graphique agrandi" (click)="fermerGraphique()"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </header>
+            <div class="driver-chart-modal__content">
+              @switch (chart) {
+                @case ('status') { <ng-container [ngTemplateOutlet]="statusChartContent" /> }
+                @case ('stops') { <ng-container [ngTemplateOutlet]="stopsChartContent" /> }
+                @case ('locations') { <ng-container [ngTemplateOutlet]="locationsChartContent" /> }
+                @case ('weekdays') { <ng-container [ngTemplateOutlet]="weekdaysChartContent" /> }
+              }
+            </div>
+          </section>
+        </div>
+      }
+    </section>
+  } @else if (isGestionnaire()) {
+    <section class="driver-analytics" [attr.aria-label]="isGestionnaire() ? 'Statistiques de gestion' : 'Mes demandes'" [attr.aria-busy]="metricsLoading()">
+      <ng-template #statusDemandesChart>
+        <article class="driver-chart-card">
+          <header class="driver-chart-card__header">
+            <div><h3>{{ titreStatutDemandes() }}</h3><span>Répartition</span></div>
+            @if (isGestionnaire()) {
+              <div class="d-flex align-items-center gap-2">
+                <button type="button" class="statistic-export-button" (click)="ouvrirDetailDag('status')" aria-label="Voir le détail de la répartition des demandes par statut" title="Voir le détail"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
+                <button type="button" class="statistic-export-button" (click)="exporterStatistiqueDag('status')" [disabled]="metricsLoading() || exportEnCours() !== null" [attr.aria-label]="'Télécharger ' + titreStatutDemandes() + ' en Excel'" title="Télécharger cette statistique">
+                  <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+                </button>
+              </div>
+            }
+          </header>
+          <div class="driver-chart-card__body driver-chart-card__body--donut">
+            <div class="driver-donut" [style.background]="overviewStatusDonut()" role="img" [attr.aria-label]="titreStatutDemandes()">
+              <div class="driver-donut__hole"><strong>{{ chartTotal(overviewStatusChart()) }}</strong><span>demandes</span></div>
+            </div>
+            <ul class="driver-legend">@for (item of overviewStatusChart(); track item.label) {
+              <li><span class="driver-legend__label"><i [style.background-color]="item.color"></i>{{ item.label }}</span><strong>{{ item.value }}</strong></li>
+            }</ul>
+          </div>
+        </article>
+      </ng-template>
+      @if (overviewError()) {
+        <div class="driver-analytics-error" role="alert">
+          <span>{{ overviewError() }}</span>
+          <button type="button" class="driver-retry" (click)="chargerMetriques()" [disabled]="metricsLoading()">Réessayer</button>
+        </div>
+      } @else if (metricsLoading()) {
+        @if (isGestionnaire()) {
+          <div class="driver-chart-grid" aria-label="Chargement des statistiques">
+            @for (placeholder of [1, 2, 3, 4]; track placeholder) {
+              <article class="driver-chart-card driver-chart-card--loading"><span></span><span></span><span></span></article>
+            }
+          </div>
+        } @else {
+          <div class="driver-chart-grid driver-chart-grid--requester" aria-label="Chargement des demandes par statut">
+            <article class="driver-chart-card driver-chart-card--loading"><span></span><span></span><span></span></article>
+          </div>
+          <section class="driver-kpis driver-kpis--requester" role="status" aria-label="Chargement de mes demandes">
+            <article class="driver-kpi"><span class="driver-kpi__icon"><i class="bi bi-send" aria-hidden="true"></i></span><div><small>Mes demandes</small><strong>…</strong></div></article>
+          </section>
+        }
+      } @else {
+        @if (isGestionnaire()) {
+          <section class="driver-kpis" aria-label="Indicateurs clés">
+            @for (kpi of dashboardKpis(); track kpi.label) {
+              <article class="driver-kpi driver-kpi--exportable" [class]="'driver-kpi driver-kpi--exportable driver-kpi--' + kpi.tone">
+                <a class="driver-kpi__link" [routerLink]="kpi.route" [attr.aria-label]="kpi.label + ' : ' + kpi.value + '. ' + kpi.detail">
+                  <span class="driver-kpi__icon"><i [class]="kpi.icon" aria-hidden="true"></i></span>
+                  <div><small>{{ kpi.label }}</small><strong>{{ kpi.value }}</strong></div>
+                </a>
+                <button type="button" class="statistic-export-button statistic-export-button--kpi" (click)="exporterStatistiqueDag('kpi', kpi)" [disabled]="metricsLoading() || exportEnCours() !== null" [attr.aria-label]="'Télécharger ' + kpi.label + ' en Excel'" title="Télécharger cet indicateur">
+                  <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+                </button>
+              </article>
+            }
+          </section>
+
+          <div class="driver-chart-grid">
+            <ng-container [ngTemplateOutlet]="statusDemandesChart" />
+
+            <article class="driver-chart-card">
+              <header class="driver-chart-card__header">
+                <div><h3>{{ titreCategorieDemandes() }}</h3><span>{{ sousTitreCategorieDemandes() }}</span></div>
+                <div class="d-flex align-items-center gap-2"><button type="button" class="statistic-export-button" (click)="ouvrirDetailDag('priorities')" aria-label="Voir le détail de la répartition par priorité" title="Voir le détail"><i class="bi bi-info-circle" aria-hidden="true"></i></button><button type="button" class="statistic-export-button" (click)="exporterStatistiqueDag('priorities')" [disabled]="metricsLoading() || exportEnCours() !== null" [attr.aria-label]="'Télécharger ' + titreCategorieDemandes() + ' en Excel'" title="Télécharger cette statistique"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i></button></div>
+              </header>
+              <div class="driver-chart-card__body driver-chart-card__body--donut">
+                <div class="driver-pie" [style.background]="overviewCategoryDonut()" role="img" [attr.aria-label]="titreCategorieDemandes()"></div>
+                @if (overviewCategoryChart().length) {
+                  <ul class="driver-legend">@for (item of overviewCategoryChart(); track item.label) {
+                    <li><span class="driver-legend__label"><i [style.background-color]="item.color"></i>{{ item.label }}</span><strong>{{ item.value }}</strong></li>
+                  }</ul>
+                } @else { <p class="driver-chart-empty">Aucune donnée disponible.</p> }
+              </div>
+            </article>
+
+            <article class="driver-chart-card">
+              <header class="driver-chart-card__header">
+                <div><h3>{{ titreLieuxDemandes() }}</h3><span>{{ sousTitreLieuxDemandes() }}</span></div>
+                <div class="d-flex align-items-center gap-2"><button type="button" class="statistic-export-button" (click)="ouvrirDetailDag('directions')" aria-label="Voir le détail des demandes par direction" title="Voir le détail"><i class="bi bi-info-circle" aria-hidden="true"></i></button><button type="button" class="statistic-export-button" (click)="exporterStatistiqueDag('directions')" [disabled]="metricsLoading() || exportEnCours() !== null" [attr.aria-label]="'Télécharger ' + titreLieuxDemandes() + ' en Excel'" title="Télécharger cette statistique"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i></button></div>
+              </header>
+              @if (overviewLocations().length) {
+                <ul class="driver-location-list">@for (location of overviewLocations(); track location.label) {
+                  <li><div><span>{{ location.label }}</span><strong>{{ location.value }}</strong></div><span class="driver-location-list__track"><i [style.width.%]="location.percent"></i></span></li>
+                }</ul>
+              } @else { <p class="driver-chart-empty">Aucune donnée disponible.</p> }
+            </article>
+
+            <article class="driver-chart-card">
+              <header class="driver-chart-card__header">
+                <div><h3>{{ titreJoursDemandes() }}</h3><span>{{ sousTitreJoursDemandes() }}</span></div>
+                <div class="d-flex align-items-center gap-2"><button type="button" class="statistic-export-button" (click)="ouvrirDetailDag('weekdays')" aria-label="Voir le détail des départs par jour" title="Voir le détail"><i class="bi bi-info-circle" aria-hidden="true"></i></button><button type="button" class="statistic-export-button" (click)="exporterStatistiqueDag('weekdays')" [disabled]="metricsLoading() || exportEnCours() !== null" [attr.aria-label]="'Télécharger ' + titreJoursDemandes() + ' en Excel'" title="Télécharger cette statistique"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i></button></div>
+              </header>
+              <div class="driver-weekday-chart" role="img" [attr.aria-label]="titreJoursDemandes()">
+                @for (day of overviewWeekdayChart(); track day.label) {
+                  <div class="driver-weekday-chart__column"><strong>{{ day.value }}</strong><span class="driver-weekday-chart__track"><i [style.height.%]="day.percent"></i></span><small>{{ day.label }}</small></div>
+                }
+              </div>
+            </article>
+
+            <article class="driver-chart-card driver-frequency-card">
+              <header class="driver-chart-card__header">
+                <div><h3>Chauffeurs les plus sollicités</h3><span>Courses confirmées · du plus au moins utilisé</span></div>
+                <div class="d-flex align-items-center gap-2"><button type="button" class="statistic-export-button" (click)="ouvrirDetailDag('drivers')" aria-label="Voir le détail des courses par chauffeur" title="Voir le détail"><i class="bi bi-info-circle" aria-hidden="true"></i></button><button type="button" class="statistic-export-button" (click)="exporterStatistiqueDag('drivers')" [disabled]="metricsLoading() || exportEnCours() !== null" aria-label="Télécharger les chauffeurs les plus sollicités en Excel" title="Télécharger cette statistique"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i></button></div>
+              </header>
+              @if (overviewDriverFrequency().length) {
+                <ol class="driver-frequency-list">
+                  @for (chauffeur of overviewDriverFrequency(); track chauffeur.id; let position = $index) {
+                    <li>
+                      <span class="driver-frequency-rank">{{ position + 1 }}</span>
+                      <div class="driver-frequency-info">
+                        <div class="driver-frequency-label"><strong>{{ chauffeur.label }}</strong><span>{{ chauffeur.value }} course{{ chauffeur.value === 1 ? '' : 's' }}</span></div>
+                        <span class="driver-location-list__track"><i [style.width.%]="chauffeur.percent"></i></span>
+                      </div>
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <p class="driver-chart-empty">Aucune course confirmée avec chauffeur affecté.</p>
+              }
+            </article>
+          </div>
+        } @else {
+          <div class="driver-chart-grid driver-chart-grid--requester">
+            <ng-container [ngTemplateOutlet]="statusDemandesChart" />
+          </div>
+        }
+
+        @if (isDemandeur()) {
+          <section class="driver-kpis driver-kpis--requester" aria-label="Indicateurs clés">
+            @for (kpi of dashboardKpis(); track kpi.label) {
+              <a class="driver-kpi" [class]="'driver-kpi driver-kpi--' + kpi.tone" [routerLink]="kpi.route" [attr.aria-label]="kpi.label + ' : ' + kpi.value + '. ' + kpi.detail">
+                <span class="driver-kpi__icon"><i [class]="kpi.icon" aria-hidden="true"></i></span>
+                <div><small>{{ kpi.label }}</small><strong>{{ kpi.value }}</strong></div>
+              </a>
+            }
+          </section>
+        }
+      }
+    </section>
+  }
+
+  @if (isGestionnaire() && detailStatistiqueDag(); as detail) {
+    <div class="driver-chart-modal-backdrop" role="presentation" (click)="fermerDetailDag()">
+      <section class="driver-chart-modal dag-statistic-detail" role="dialog" aria-modal="true" aria-labelledby="dag-statistic-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="fermerDetailDag()">
+        <header>
+          <div><span>ANALYSE DU TABLEAU DE BORD</span><h2 id="dag-statistic-title">{{ detail.titre }}</h2></div>
+          <button type="button" aria-label="Fermer le détail statistique" (click)="fermerDetailDag()"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        <div class="p-4">
+          @if (exportError()) { <div class="alert alert-warning" role="alert">{{ exportError() }}</div> }
+          @if ((selectedDagChart() === 'directions' || selectedDagChart() === 'weekdays' || selectedDagChart() === 'status') && selectedDirectionDemande(); as resume) {
+            <button type="button" class="btn btn-link px-0" (click)="revenirAuxDemandesDirection()"><i class="bi bi-arrow-left" aria-hidden="true"></i> @if (selectedDagChart() === 'weekdays') { Retour aux départs du {{ selectedJourDepart() }} } @else if (selectedDagChart() === 'status') { Retour aux demandes « {{ selectedStatutDemande() }} » } @else { Retour aux demandes de {{ selectedDirection() }} }</button>
+            <h3>{{ resume.reference || 'Demande #' + resume.id }}</h3>
+            @if (loadingDirectionDemande()) {
+              <p role="status">Chargement de la fiche complète…</p>
+            } @else if (directionDemandeError()) {
+              <div class="alert alert-warning" role="alert">{{ directionDemandeError() }} <button type="button" class="btn btn-link" (click)="ouvrirFicheDemandeDirection(resume)">Réessayer</button></div>
+            } @else if (selectedDirectionDemandeDetail(); as demande) {
+              <div class="alert alert-light border d-flex flex-wrap gap-3"><strong>{{ demande.reference || 'Demande #' + demande.id }}</strong><span>{{ statutDemandeLabel(demande.statut) }}</span><span>Créée le {{ dateHeureDemande(demande.created_at) }}</span></div>
+              <h4>Demande et trajet</h4>
+              <dl class="row">
+                <div class="col-md-6"><dt>Demandeur</dt><dd>{{ demandeurNom(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Direction · service</dt><dd>{{ directionLabel(demande) }} · {{ serviceLabel(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Type de sortie</dt><dd>{{ typeSortieLabel(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Départ prévu</dt><dd>{{ dateHeureDepart(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Adresse de départ</dt><dd>{{ adresseLabel(demande.adresse_depart) }}</dd></div>
+                <div class="col-md-6"><dt>Adresse de retour</dt><dd>{{ adresseLabel(demande.adresse_retour) }}</dd></div>
+                <div class="col-12"><dt>Motif de la course</dt><dd>{{ demande.motif || '—' }}</dd></div>
+                @if (demande.commentaire) { <div class="col-12"><dt>Commentaire</dt><dd>{{ demande.commentaire }}</dd></div> }
+                @if (demande.destinations?.length) { <div class="col-12"><dt>Destinations</dt><dd><ol>@for (destination of demande.destinations; track $index) { <li>{{ destination.adresse || destination.entite_geographique?.adresse || 'Adresse non renseignée' }}</li> }</ol></dd></div> }
+              </dl>
+              <h4>Passagers et objets</h4>
+              @if (demande.employes?.length) { <ul>@for (passager of demande.employes; track $index) { <li>{{ nomPassager(passager) }}@if (passager.fonction) { · {{ passager.fonction }} }</li> }</ul> } @else { <p>Aucun passager renseigné.</p> }
+              @if (demande.objets?.length) { <ul>@for (objet of demande.objets; track $index) { <li>{{ objet.designation }} · quantité : {{ objet.quantite ?? '—' }}@if (objet.description) { · {{ objet.description }} }</li> }</ul> }
+              <h4>Traitement et affectation</h4>
+              <dl class="row">
+                <div class="col-md-6"><dt>Statut de la demande</dt><dd>{{ statutDemandeLabel(demande.statut) }}</dd></div>
+                <div class="col-md-6"><dt>Date de traitement</dt><dd>{{ dateHeureDemande(demande.validee_a || demande.annulee_a || demande.refusee_a) }}</dd></div>
+                <div class="col-md-6"><dt>Course</dt><dd>{{ demande.course?.reference || (demande.course_id ? 'CR-' + demande.course_id : 'Aucune course associée') }}</dd></div>
+                <div class="col-md-6"><dt>État de la course</dt><dd>{{ statutDemandeLabel(demande.course?.statut_execution) }}</dd></div>
+                <div class="col-md-6"><dt>Chauffeur assigné</dt><dd>{{ chauffeurAffecte(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Téléphone du chauffeur</dt><dd>{{ telephoneChauffeur(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Véhicule assigné</dt><dd>{{ vehiculeAffecte(demande) }}</dd></div>
+                <div class="col-md-6"><dt>Occupation prévue</dt><dd>{{ dateHeureDemande(demande.course?.plan?.occupation_debut_prevue) }} – {{ dateHeureDemande(demande.course?.plan?.occupation_fin_prevue) }}</dd></div>
+              </dl>
+            }
+          } @else if (selectedDagChart() === 'directions' && selectedDirection(); as direction) {
+            <button type="button" class="btn btn-link px-0" (click)="revenirAuxDirections()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à la liste des directions</button>
+            <p>Demandes de <strong>{{ direction }}</strong>, regroupées par mois de création. Les statuts validés et annulés restent visibles dans leur historique.</p>
+            <div class="alert alert-primary d-flex justify-content-between gap-3"><span>Total des demandes de la direction</span><strong>{{ demandesDirection().length }}</strong></div>
+            @if (demandesDirectionParMois().length) {
+              @for (mois of demandesDirectionParMois(); track mois.sortKey) {
+                <h4 class="mt-4 text-capitalize">{{ mois.label }} <span class="badge text-bg-secondary">{{ mois.demandes.length }}</span></h4>
+                <div class="table-responsive"><table class="table table-sm table-striped align-middle">
+                  <thead><tr><th>Date de demande</th><th>Référence</th><th>Départ prévu</th><th>Statut</th><th></th></tr></thead>
+                  <tbody>@for (demande of mois.demandes; track demande.id) {
+                    <tr><td>{{ dateHeureDemande(demande.created_at) }}</td><th scope="row">{{ demande.reference || 'Demande #' + demande.id }}</th><td>{{ dateHeureDepart(demande) }}</td><td>{{ statutDemandeLabel(demande.statut) }}</td><td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirFicheDemandeDirection(demande)">Voir la fiche</button></td></tr>
+                  }</tbody>
+                </table></div>
+              }
+            } @else { <p>Aucune demande enregistrée pour cette direction.</p> }
+          } @else if (selectedDagChart() === 'weekdays' && selectedJourDepart(); as jour) {
+            <button type="button" class="btn btn-link px-0" (click)="revenirAuxJours()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Retour aux jours de la semaine</button>
+            <p>Départs prévus le <strong>{{ jour }}</strong>. Sélectionnez une demande pour consulter sa fiche complète, les passagers, le trajet et l’affectation de la course.</p>
+            <div class="alert alert-primary d-flex justify-content-between gap-3"><span>Départs prévus ce jour</span><strong>{{ demandesJourDepart().length }}</strong></div>
+            @if (demandesJourDepart().length) {
+              <div class="table-responsive"><table class="table table-sm table-striped align-middle">
+                <thead><tr><th>Départ prévu</th><th>Référence</th><th>Direction · service</th><th>Statut demande</th><th>Course</th><th></th></tr></thead>
+                <tbody>@for (demande of demandesJourDepart(); track demande.id) {
+                  <tr>
+                    <td>{{ dateHeureDepart(demande) }}</td>
+                    <th scope="row">{{ demande.reference || 'Demande #' + demande.id }}</th>
+                    <td>{{ directionLabel(demande) }} · {{ serviceLabel(demande) }}</td>
+                    <td>{{ statutDemandeLabel(demande.statut) }}</td>
+                    <td>{{ demande.course?.reference || (demande.course_id ? 'CR-' + demande.course_id : '—') }}</td>
+                    <td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirFicheDemandeDirection(demande)">Voir les détails</button></td>
+                  </tr>
+                }</tbody>
+              </table></div>
+            } @else { <p>Aucun départ enregistré pour ce jour.</p> }
+          } @else if (selectedDagChart() === 'status' && selectedStatutDemande(); as statut) {
+            <button type="button" class="btn btn-link px-0" (click)="revenirAuxStatuts()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Retour à la répartition des statuts</button>
+            <p>Demandes dont le statut actuel est <strong>{{ statut }}</strong>. Ouvrez une fiche pour consulter le trajet, les passagers et, si elle existe, la course affectée.</p>
+            <div class="alert alert-primary d-flex justify-content-between gap-3"><span>Demandes correspondant à ce statut</span><strong>{{ demandesParStatut().length }}</strong></div>
+            @if (demandesParStatut().length) {
+              <div class="table-responsive"><table class="table table-sm table-striped align-middle">
+                <thead><tr><th>Date de demande</th><th>Référence</th><th>Direction · service</th><th>Départ prévu</th><th>Statut</th><th>Course</th><th></th></tr></thead>
+                <tbody>@for (demande of demandesParStatut(); track demande.id) {
+                  <tr>
+                    <td>{{ dateHeureDemande(demande.created_at) }}</td>
+                    <th scope="row">{{ demande.reference || 'Demande #' + demande.id }}</th>
+                    <td>{{ directionLabel(demande) }} · {{ serviceLabel(demande) }}</td>
+                    <td>{{ dateHeureDepart(demande) }}</td>
+                    <td>{{ statutDemandeLabel(demande.statut) }}</td>
+                    <td>{{ demande.course?.reference || (demande.course_id ? 'CR-' + demande.course_id : '—') }}</td>
+                    <td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirFicheDemandeDirection(demande)">Voir les détails</button></td>
+                  </tr>
+                }</tbody>
+              </table></div>
+            } @else { <p>Aucune demande ne correspond à ce statut.</p> }
+          } @else {
+            <p>{{ detail.explication }}</p>
+            <div class="alert alert-primary d-flex justify-content-between gap-3"><span>Base de calcul</span><strong>{{ detail.total }} élément(s) dans cette statistique</strong></div>
+            @if (detail.lignes.length) {
+              <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                  <thead><tr><th>Catégorie</th><th>Nombre</th><th>Part</th><th>Interprétation</th>@if (selectedDagChart() === 'directions' || selectedDagChart() === 'weekdays' || selectedDagChart() === 'status') { <th>Détail</th> }</tr></thead>
+                  <tbody>
+                    @for (ligne of detail.lignes; track ligne.indicateur) {
+                      <tr><th scope="row">{{ ligne.indicateur }}</th><td>{{ ligne.valeur }}</td><td>{{ ligne.part }} %</td><td>{{ ligne.detail }}</td>@if (selectedDagChart() === 'directions') { <td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirDemandesDirection(ligne.indicateur)">Demandes</button></td> } @else if (selectedDagChart() === 'weekdays') { <td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirDemandesJour(ligne.indicateur)">Voir les courses</button></td> } @else if (selectedDagChart() === 'status') { <td><button type="button" class="btn btn-sm btn-outline-primary" (click)="ouvrirDemandesStatut(ligne.indicateur)">Voir les demandes</button></td> }</tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="driver-chart-empty">Aucune donnée ne correspond à cette statistique.</p>
+            }
+          }
+        </div>
+        <footer class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" (click)="fermerDetailDag()">Fermer</button>
+          <button type="button" class="btn btn-primary" (click)="selectedDagChart() === 'directions' ? exporterDossierDirection() : exporterDetailDag()" [disabled]="exportEnCours() !== null" aria-label="Télécharger le détail de cette statistique en Excel">
+            <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>{{ exportEnCours() ? 'Préparation…' : (selectedDagChart() === 'directions' ? 'Télécharger les demandes détaillées' : 'Télécharger le détail') }}
+          </button>
+        </footer>
+      </section>
     </div>
-  </header>
+  }
 
   @if (coreService.hasRole('super_admin')) {
     @if (succes()) {

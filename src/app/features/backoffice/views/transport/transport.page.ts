@@ -2,7 +2,16 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Signalement, SignalementService, SignalementType, TypeRessource } from '../../services/signalement.service';
+import { ApiService } from '@/core/services/api.service';
+import { CoreService } from '@/core/services/core.service';
+import { Signalement, SignalementService, SignalementType, TypeRessource } from '@/core/services/signalement.service';
+
+interface DriverCourse {
+  id: number;
+  statut_execution: string | null;
+  chauffeur_id: number | null;
+  vehicule_id: number | null;
+}
 
 @Component({
   selector: 'app-transport-page', standalone: true, imports: [CommonModule, FormsModule],
@@ -10,7 +19,12 @@ import { Signalement, SignalementService, SignalementType, TypeRessource } from 
 })
 export class TransportPage implements OnInit {
   private readonly service = inject(SignalementService);
+  private readonly api = inject(ApiService);
+  private readonly core = inject(CoreService);
+  protected readonly driverMode = this.core.hasRole('chauffeur') || this.core.hasRole('pool_chauffeur');
   protected readonly loading = signal(true);
+  protected readonly coursesLoading = signal(false);
+  protected readonly driverCourses = signal<DriverCourse[]>([]);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected readonly success = signal('');
@@ -31,7 +45,14 @@ export class TransportPage implements OnInit {
   protected readonly types: SignalementType[] = ['RETARD', 'PANNE', 'ABSENCE', 'IMPOSSIBILITE', 'INDISPONIBILITE'];
   protected form: { type: SignalementType; type_ressource: TypeRessource; ressource_id: number | null; course_id: number | null; details: string } = this.emptyForm();
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    if (this.driverMode) {
+      this.loading.set(false);
+      this.loadDriverCourses();
+    } else {
+      this.load();
+    }
+  }
 
   protected get pageItems(): Signalement[] {
     const query = this.search().trim().toLowerCase();
@@ -42,6 +63,7 @@ export class TransportPage implements OnInit {
   protected get driverCount(): number { return this.allItems().filter(item => item.type_ressource === 'CHAUFFEUR').length; }
 
   protected load(refreshStats = true): void {
+    if (this.driverMode) return;
     this.loading.set(true); this.error.set('');
     const courseId = Number(this.courseFilter());
     const resourceId = Number(this.resourceIdFilter());
@@ -79,7 +101,15 @@ export class TransportPage implements OnInit {
     });
   }
 
-  protected openCreate(): void { this.form = this.emptyForm(); this.fieldErrors.set({}); this.error.set(''); this.success.set(''); this.modal.set(true); }
+  protected openCreate(): void {
+    this.form = this.emptyForm();
+    if (this.driverMode) {
+      this.form.type_ressource = 'CHAUFFEUR';
+      const course = this.driverCourses()[0];
+      if (course) this.selectDriverCourse(course.id);
+    }
+    this.fieldErrors.set({}); this.error.set(''); this.success.set(''); this.modal.set(true);
+  }
   protected closeCreate(): void { if (!this.saving()) this.modal.set(false); }
   protected setFilter(): void { this.page.set(1); this.load(false); }
   protected previous(): void { if (this.page() > 1) { this.page.update(page => page - 1); this.load(false); } }
@@ -96,6 +126,21 @@ export class TransportPage implements OnInit {
   protected submit(): void {
     this.fieldErrors.set({}); this.error.set(''); this.success.set('');
     const details = this.form.details.trim();
+    if (this.driverMode) {
+      const course = this.driverCourses().find((item) => item.id === this.form.course_id);
+      if (!course) {
+        this.error.set('Sélectionnez une de vos courses planifiées ou en cours.');
+        return;
+      }
+      const resourceId = this.form.type_ressource === 'CHAUFFEUR' ? course.chauffeur_id : course.vehicule_id;
+      if (!resourceId) {
+        this.error.set(this.form.type_ressource === 'CHAUFFEUR'
+          ? 'Le profil chauffeur n’est pas associé à cette course.'
+          : 'Aucun véhicule n’est associé à cette course.');
+        return;
+      }
+      this.form.ressource_id = resourceId;
+    }
     if (this.form.type_ressource === 'VEHICULE' && !this.form.course_id) {
       this.fieldErrors.set({ course_id: ['Une course actuellement affectée est obligatoire pour signaler un véhicule.'] });
       this.error.set('Sélectionnez la course actuellement affectée au véhicule.');
@@ -119,12 +164,38 @@ export class TransportPage implements OnInit {
     });
   }
   protected fieldError(name: string): string { return this.fieldErrors()[name]?.[0] ?? ''; }
+  protected selectDriverCourse(id: number | null): void {
+    this.form.course_id = id;
+    const course = this.driverCourses().find((item) => item.id === id);
+    this.form.ressource_id = course
+      ? (this.form.type_ressource === 'CHAUFFEUR' ? course.chauffeur_id : course.vehicule_id)
+      : null;
+  }
+  protected changeResourceType(type: TypeRessource): void {
+    this.form.type_ressource = type;
+    if (this.driverMode) this.selectDriverCourse(this.form.course_id);
+  }
+  protected selectedResourceLabel(): string {
+    const course = this.driverCourses().find((item) => item.id === this.form.course_id);
+    const id = this.form.type_ressource === 'CHAUFFEUR' ? course?.chauffeur_id : course?.vehicule_id;
+    return id ? `${this.form.type_ressource === 'CHAUFFEUR' ? 'Chauffeur' : 'Véhicule'} #${id}` : 'Aucune ressource associée';
+  }
   protected typeLabel(type: string): string { return ({ RETARD: 'Retard', PANNE: 'Panne', ABSENCE: 'Absence', IMPOSSIBILITE: 'Impossibilité', INDISPONIBILITE: 'Indisponibilité' } as Record<string, string>)[type] ?? type; }
   protected date(value?: string | null): string { return value ? new Date(value).toLocaleString('fr-FR') : '—'; }
   protected detailsFields(item: Signalement): [string, unknown][] { return Object.entries(item).filter(([key]) => key !== 'details'); }
   protected fieldLabel(key: string): string { return key.replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()); }
 
   private emptyForm() { return { type: 'PANNE' as SignalementType, type_ressource: 'VEHICULE' as TypeRessource, ressource_id: null as number | null, course_id: null as number | null, details: '' }; }
+  protected loadDriverCourses(): void {
+    this.coursesLoading.set(true);
+    this.api.get<{ data?: DriverCourse[] }>('/courses?assigned_to_me=true&page=1&per_page=100').subscribe({
+      next: (response) => {
+        this.driverCourses.set((response.data ?? []).filter((course) => course.statut_execution === 'A_VENIR' || course.statut_execution === 'EN_COURS'));
+        this.coursesLoading.set(false);
+      },
+      error: (error: unknown) => { this.error.set(this.errorText(error)); this.coursesLoading.set(false); },
+    });
+  }
   private errorText(error: unknown): string {
     if (!(error instanceof HttpErrorResponse)) return 'Une erreur inattendue est survenue.';
     const message = (error.error as { message?: string } | null)?.message;

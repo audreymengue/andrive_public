@@ -14,10 +14,11 @@ interface HistoryDemande {
   date_depart: string | null;
   heure_depart: string | null;
   statut_course?: string | null;
+  course_id?: number | null;
 }
 
 interface HistoryCourse { id: number; statut_execution: string | null; demande_ids: number[]; }
-interface CourseStatusLookup { statuses: Map<number, string | null>; unavailable: boolean; }
+interface CourseStatusLookup { statuses: Map<number, string | null>; courseIds: Map<number, number>; unavailable: boolean; }
 
 interface ApiList<T> {
   message: string;
@@ -97,19 +98,21 @@ export class TraitementHistoriquePage implements OnInit {
     let params = new HttpParams().set('page', this.page()).set('per_page', 20);
     if (this.search().trim()) params = params.set('search', this.search().trim());
     if (this.statut()) params = params.set('statut', this.statut());
-    this.api.get<ApiList<HistoryDemande>>('/traitement/demandes/historique', { params }).subscribe({
+    this.api.get<ApiList<HistoryDemande>>('/traitement/historique', { params }).subscribe({
       next: (response) => {
-        const items = response.data ?? [];
+        const historique = new Set(['VALIDEE', 'REFUSEE', 'ANNULEE', 'TERMINEE']);
+        const items = (response.data ?? []).filter((item) => historique.has(item.statut?.toUpperCase()));
         const demandeIds = new Set(items.map((item) => item.id));
         if (demandeIds.size === 0) {
           this.appliquerHistorique(response, items);
           return;
         }
 
-        this.chargerStatutsCourses(demandeIds).subscribe(({ statuses, unavailable }) => {
+        this.chargerStatutsCourses(demandeIds).subscribe(({ statuses, courseIds, unavailable }) => {
           this.appliquerHistorique(response, items.map((item) => ({
             ...item,
             statut_course: statuses.has(item.id) ? statuses.get(item.id) : unavailable ? 'INDISPONIBLE' : null,
+            course_id: courseIds.get(item.id) ?? null,
           })));
         });
       },
@@ -123,7 +126,12 @@ export class TraitementHistoriquePage implements OnInit {
     });
   }
 
-  private chargerStatutsCourses(demandeIds: Set<number>, page = 1, statuses = new Map<number, string | null>()): Observable<CourseStatusLookup> {
+  private chargerStatutsCourses(
+    demandeIds: Set<number>,
+    page = 1,
+    statuses = new Map<number, string | null>(),
+    courseIds = new Map<number, number>(),
+  ): Observable<CourseStatusLookup> {
     const params = new HttpParams().set('page', page).set('per_page', 100);
     return this.api.get<ApiList<HistoryCourse>>('/courses', { params }).pipe(
       switchMap((response) => {
@@ -131,15 +139,16 @@ export class TraitementHistoriquePage implements OnInit {
           for (const demandeId of course.demande_ids ?? []) {
             if (demandeIds.has(demandeId) && !statuses.has(demandeId)) {
               statuses.set(demandeId, course.statut_execution);
+              courseIds.set(demandeId, course.id);
             }
           }
         }
         const lastPage = response.meta?.last_page ?? page;
         const allFound = [...demandeIds].every((id) => statuses.has(id));
-        if (!allFound && page < lastPage) return this.chargerStatutsCourses(demandeIds, page + 1, statuses);
-        return of({ statuses, unavailable: false });
+        if (!allFound && page < lastPage) return this.chargerStatutsCourses(demandeIds, page + 1, statuses, courseIds);
+        return of({ statuses, courseIds, unavailable: false });
       }),
-      catchError(() => of({ statuses, unavailable: true })),
+      catchError(() => of({ statuses, courseIds, unavailable: true })),
     );
   }
 
@@ -152,6 +161,10 @@ export class TraitementHistoriquePage implements OnInit {
   }
 
   protected voirDetail(demande: HistoryDemande): void {
+    if (demande.course_id) {
+      void this.router.navigate(['/dashboard/gestion/courses', demande.course_id]);
+      return;
+    }
     void this.router.navigate(['/dashboard/demandes', demande.id], { queryParams: { source: 'traitement' } });
   }
 

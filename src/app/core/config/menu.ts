@@ -28,7 +28,7 @@ export const APP_MENU: MenuItem[] = [
     title: 'Tableau de bord',
     route: '/dashboard',
     icon: 'bi bi-house',
-    roles: ['agent', 'demandeur', 'dag', 'super_admin'],
+    roles: ['agent', 'demandeur', 'dag', 'chauffeur', 'pool_chauffeur', 'super_admin'],
   },
   {
     id: 'demandes',
@@ -76,7 +76,7 @@ export const APP_MENU: MenuItem[] = [
   {
     id: 'administration',
     title: 'Administration',
-    icon: 'bi bi-map',
+    icon: 'bi bi-gear',
     roles: ['super_admin'],
     children: [
       { id: 'parametrage', title: 'Paramétrage', route: '/administration/parametrage', icon: 'bi bi-sliders' },

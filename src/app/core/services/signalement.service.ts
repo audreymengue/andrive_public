@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ApiService } from '../../../core/services/api.service';
+import { ApiService } from './api.service';
 
 export type SignalementType = 'RETARD' | 'PANNE' | 'ABSENCE' | 'IMPOSSIBILITE' | 'INDISPONIBILITE';
 export type TypeRessource = 'VEHICULE' | 'CHAUFFEUR';
@@ -14,6 +14,14 @@ export interface Signalement {
   course_id?: number | null;
   details: string;
   signale_a?: string | null;
+  chauffeur?: { nom_complet?: string | null; utilisateur?: { nom?: string | null; prenom?: string | null } | null } | null;
+  vehicule?: { immatriculation?: string | null; marque?: string | null; modele?: string | null } | null;
+  course?: {
+    id?: number;
+    statut_execution?: string | null;
+    chauffeur_id?: number | null;
+    plan?: { occupation_debut_prevue?: string | null; occupation_fin_prevue?: string | null } | null;
+  } | null;
   [key: string]: unknown;
 }
 

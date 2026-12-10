@@ -11,7 +11,6 @@
     </button>
     <div>
       <h1>{{ title }}</h1>
-      <p class="muted">Consultez l'ensemble de vos demandes de transport.</p>
     </div>
   </div>
   <button type="button" class="btn-nouvelle-demande" (click)="nouvelleDemande()">
@@ -21,6 +20,21 @@
 </header>
 
   @if (annulationSucces()) { <p class="cancel-success" role="status">{{ annulationSucces() }}</p> }
+
+  @if (suiviMode && validationNotifications().length > 0) {
+    <section class="validation-notifications" aria-label="Notifications de validation" role="status">
+      <header><i class="bi bi-check-circle-fill" aria-hidden="true"></i><h2>Demandes validées</h2></header>
+      @for (notification of validationNotifications(); track notification.id) {
+        <article class="validation-notification">
+          <div>
+            <strong>{{ notification.reference_demande || 'Demande de transport' }}</strong>
+            <p>{{ notification.message || 'Votre demande a été validée par la DAG.' }}</p>
+          </div>
+          <button type="button" (click)="ouvrirNotificationValidation(notification)">Consulter</button>
+        </article>
+      }
+    </section>
+  }
 
   <!-- Barre de recherche unique -->
   <div class="filters-card" [formGroup]="filterForm">

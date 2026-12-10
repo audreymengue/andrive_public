@@ -1,15 +1,41 @@
 <main class="alerts-page dag-page aninf-animated-page">
-  <header class="page-header"><div><p class="eyebrow">ESPACE DAG</p><h1>Alertes et signalements</h1><p class="subtitle">Retrouvez les annulations de demandes et les incidents déclarés par les chauffeurs.</p></div><button type="button" class="refresh-button" (click)="actualiser()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button></header>
+  <header class="page-header"><div><p class="eyebrow">ESPACE DAG</p><h1>Alertes et signalements</h1></div><button type="button" class="refresh-button" (click)="actualiser()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button></header>
+  @if (notificationSignalementActive()) {
+    <div class="notification-target" role="status">
+      <span>Signalement reçu par notification : <strong>{{ notificationSignalementId() ?? 'référence invalide' }}</strong></span>
+      <button type="button" class="refresh-button" (click)="afficherTousLesSignalements()">Afficher tous les signalements</button>
+    </div>
+  }
+  @if (!notificationSignalementActive()) {
   <section class="alert-card" aria-labelledby="cancellations-title">
     <div class="card-heading"><div class="heading-icon heading-icon--amber"><i class="bi bi-x-circle" aria-hidden="true"></i></div><div><h2 id="cancellations-title">Annulations de demandes</h2><p>Demandes annulées par leur demandeur ou par un membre du DAG.</p></div><span class="count">{{ annulations().length }}</span></div>
     @if (chargementAnnulations()) { <p class="state" role="status">Chargement des annulations…</p> } @else if (erreurAnnulations()) { <div class="error-state" role="alert">{{ erreurAnnulations() }} <button type="button" (click)="actualiser()">Réessayer</button></div> } @else if (annulations().length) {
-      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Demande</th><th>Auteur</th><th>Motif</th></tr></thead><tbody>@for (item of annulations(); track item.id) { <tr><td>{{ item.signalee_a | date:'dd/MM/yyyy à HH:mm' }}</td><td><strong>{{ item.reference }}</strong></td><td>{{ item.auteur || 'Utilisateur' }}</td><td>{{ item.motif || 'Aucun motif transmis' }}</td></tr> }</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Demande</th><th>Demandeur</th><th>Motif d’annulation</th><th>Détail</th></tr></thead><tbody>@for (item of annulations(); track item.id) { <tr><td>{{ (item.annulee_a || item.signalee_a || item.updated_at || item.created_at) | date:'dd/MM/yyyy à HH:mm' }}</td><td><strong>{{ item.reference }}</strong></td><td>{{ nomAuteur(item) }}</td><td>{{ item.motif_annulation || 'Non précisé' }}</td><td><button class="course-detail-button" type="button" (click)="voirAnnulation(item)" [attr.aria-label]="'Voir le détail de la demande annulée ' + item.reference"><i class="bi bi-eye" aria-hidden="true"></i> Détail</button></td></tr> }</tbody></table></div>
     } @else { <p class="empty-state">Aucune annulation de demande enregistrée.</p> }
   </section>
+  @if (annulationSelectionnee(); as item) {
+    <div class="detail-backdrop" role="presentation" (click)="fermerAnnulation()">
+      <section class="cancellation-detail" role="dialog" aria-modal="true" aria-labelledby="cancelled-demand-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="fermerAnnulation()">
+        <header class="detail-modal-header">
+          <div><p class="eyebrow">DEMANDE ANNULÉE</p><h2 id="cancelled-demand-title">{{ item.reference }}</h2></div>
+          <button type="button" class="detail-close" aria-label="Fermer le détail" (click)="fermerAnnulation()"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        <div class="detail-modal-body">
+          <section><h3>Annulation</h3><dl class="detail-grid"><div><dt>Demandeur</dt><dd>{{ nomAuteur(item) }}</dd></div><div><dt>Annulée par</dt><dd>{{ item.annule_par || item.auteur || '—' }}</dd></div><div><dt>Date</dt><dd>{{ (item.annulee_a || item.signalee_a || item.updated_at || item.created_at) | date:'dd/MM/yyyy à HH:mm' }}</dd></div><div><dt>Motif d’annulation</dt><dd>{{ item.motif_annulation || 'Non précisé' }}</dd></div></dl></section>
+          <section><h3>Demande de transport</h3><dl class="detail-grid"><div><dt>Direction</dt><dd>{{ item.direction?.nom || '—' }}</dd></div><div><dt>Service</dt><dd>{{ item.service?.nom || '—' }}</dd></div><div><dt>Type de sortie</dt><dd>{{ item.type_sortie?.libelle || '—' }}</dd></div><div><dt>Départ prévu</dt><dd>{{ item.date_depart ? (item.date_depart | date:'dd/MM/yyyy') : '—' }} · {{ item.heure_depart || '—' }}</dd></div><div><dt>Retour prévu</dt><dd>{{ item.heure_retour || '—' }}</dd></div><div class="detail-wide"><dt>Motif de la demande</dt><dd>{{ item.motif || '—' }}</dd></div>@if (item.commentaire) { <div class="detail-wide"><dt>Commentaire</dt><dd>{{ item.commentaire }}</dd></div>}</dl></section>
+          <section><h3>Trajet et destinations</h3><dl class="detail-grid"><div><dt>Départ</dt><dd>{{ item.adresse_depart?.adresse || '—' }}</dd></div><div><dt>Retour</dt><dd>{{ item.adresse_retour?.adresse || '—' }}</dd></div></dl>@if (item.destinations?.length) { <ol class="detail-destinations">@for (destination of item.destinations; track $index) { <li>{{ destination.entite_geographique?.adresse || 'Adresse non renseignée' }}</li> }</ol> }</section>
+          <section><h3>Employés concernés</h3>@if (item.employes?.length) { <ul class="detail-list">@for (employe of item.employes; track $index) { <li>{{ nomEmploye(employe) }}@if (employe.fonction) { <small>{{ employe.fonction }}</small> }</li> }</ul> } @else { <p class="detail-empty">Aucun employé renseigné.</p> }</section>
+          <section><h3>Objets transportés</h3>@if (item.objets?.length) { <ul class="detail-list">@for (objet of item.objets; track $index) { <li>{{ objet.designation }} · {{ objet.quantite ?? '—' }}@if (objet.description) { <small>{{ objet.description }}</small> }</li> }</ul> } @else { <p class="detail-empty">Aucun objet renseigné.</p> }</section>
+        </div>
+        <footer class="detail-modal-footer"><button type="button" class="refresh-button" (click)="fermerAnnulation()">Fermer</button></footer>
+      </section>
+    </div>
+  }
+  }
   <section class="alert-card" aria-labelledby="reports-title">
     <div class="card-heading"><div class="heading-icon heading-icon--blue"><i class="bi bi-flag" aria-hidden="true"></i></div><div><h2 id="reports-title">Signalements des chauffeurs</h2><p>Incidents et difficultés remontés pendant les courses.</p></div><span class="count">{{ signalements().length }}</span></div>
     @if (chargementSignalements()) { <p class="state" role="status">Chargement des signalements…</p> } @else if (erreurSignalements()) { <div class="error-state" role="alert">{{ erreurSignalements() }} <button type="button" (click)="actualiser()">Réessayer</button></div> } @else if (signalements().length) {
-      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Incident</th><th>Ressource</th><th>Course</th><th>Détails</th></tr></thead><tbody>@for (item of signalements(); track item.id) { <tr><td>{{ item.signale_a | date:'dd/MM/yyyy à HH:mm' }}</td><td><span class="incident-type">{{ item.type }}</span></td><td>{{ sourceRessource(item.type_ressource) }} #{{ item.ressource_id }}</td><td>{{ item.course_id ? 'CR-' + item.course_id : '—' }}</td><td>{{ item.details || '—' }}</td></tr> }</tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Incident</th><th>Ressource</th><th>Chauffeur</th><th>Course et état</th><th>Détail de la course</th></tr></thead><tbody>@for (item of signalements(); track item.id) { <tr><td>{{ item.signale_a | date:'dd/MM/yyyy à HH:mm' }}</td><td><span class="incident-type">{{ item.type }}</span>@if (item.details) { <small class="report-details">{{ item.details }}</small> }</td><td><span class="resource-type">{{ sourceRessource(item.type_ressource) }}</span><strong>{{ ressourceNom(item) }}</strong></td><td>{{ chauffeurNom(item) }}</td><td>@if (item.course_id) { <strong>CR-{{ item.course_id }}</strong><small class="course-meta">{{ courseEtat(item) }}</small> } @else { — }</td><td><button class="course-detail-button" type="button" (click)="ouvrirCourse(item)" [disabled]="!item.course_id" [attr.aria-label]="item.course_id ? 'Voir la fiche complète de la course CR-' + item.course_id : 'Aucune course associée'"><i class="bi bi-eye" aria-hidden="true"></i>{{ item.course_id ? 'Fiche complète' : 'Aucune course' }}</button></td></tr> }</tbody></table></div>
     } @else { <p class="empty-state">Aucun signalement de chauffeur enregistré.</p> }
   </section>
 </main>

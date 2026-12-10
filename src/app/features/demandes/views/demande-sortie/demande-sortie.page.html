@@ -58,7 +58,6 @@
   <header class="page__header">
     <div class="page__titre">
       <h1>Demande de sortie</h1>
-      <p>Organisez votre déplacement en quelques étapes.</p>
     </div>
     <div class="page__actions">
       <button type="button" class="btn-historique" (click)="ouvrirHistorique()">
@@ -93,31 +92,27 @@
     </header>
 
     <div class="fiche__section">
-      <h2>Informations personnelles</h2>
+      <h2>Personnes concernées</h2>
       <div class="fiche__grille">
-        <div class="fiche__champ">
-          <span>Nom et prénom</span>
-          <strong>{{ form.get('nom')?.value }} {{ form.get('prenom')?.value }}</strong>
-        </div>
-        <div class="fiche__champ">
-          <span>Fonction</span>
-          <strong>{{ form.get('fonction')?.value }}</strong>
+        <div class="fiche__champ" *ngFor="let employe of employes.controls; let i = index">
+          <span>Personne {{ i + 1 }}</span>
+          <strong>{{ employe.get('prenom')?.value }} {{ employe.get('nom')?.value }} · {{ employe.get('fonction')?.value }}</strong>
         </div>
         <div class="fiche__champ">
           <span>Direction</span>
           <strong>{{ libelleDirection(form.get('direction_id')?.value) }}</strong>
         </div>
-        <div class="fiche__champ">
+        <div class="fiche__champ" *ngIf="directionAvecRattachements()">
+          <span>Unité de rattachement</span>
+          <strong>{{ libelleRattachement(form.get('rattachement_direction_id')?.value) }}</strong>
+        </div>
+        <div class="fiche__champ" *ngIf="!directionAvecRattachements()">
           <span>Service</span>
           <strong>{{ libelleService(form.get('service_id')?.value) }}</strong>
         </div>
         <div class="fiche__champ">
           <span>Type de sortie</span>
           <strong>{{ libelleTypeSortie(form.get('type_sortie_id')?.value) }}</strong>
-        </div>
-        <div class="fiche__champ">
-          <span>Employés concernés</span>
-          <strong>{{ form.get('nombre_employes')?.value }}</strong>
         </div>
         <div class="fiche__champ fiche__champ--large">
           <span>Motif de la sortie</span>
@@ -195,32 +190,9 @@
   <!-- ═════════ FORMULAIRE ═════════ -->
   <form class="card" *ngIf="!modeFiche" [formGroup]="form" (ngSubmit)="afficherFiche()" novalidate>
 
-    <!-- Informations personnelles -->
+    <!-- Direction et personnes concernées -->
     <section class="etape">
-      <h2 class="card__titre">Informations personnelles</h2>
-
-      <div class="grille grille--3">
-        <div class="champ" [class.champ--erreur]="invalide('nom')">
-          <label for="nom">Nom</label>
-          <input id="nom" type="text" formControlName="nom" maxlength="255" autocomplete="family-name"
-                 placeholder="Saisir votre nom">
-          <small class="erreur" *ngIf="invalide('nom')">Le nom est obligatoire.</small>
-        </div>
-
-        <div class="champ" [class.champ--erreur]="invalide('prenom')">
-          <label for="prenom">Prénom</label>
-          <input id="prenom" type="text" formControlName="prenom" maxlength="255" autocomplete="given-name"
-                 placeholder="Saisir votre prénom">
-          <small class="erreur" *ngIf="invalide('prenom')">Le prénom est obligatoire.</small>
-        </div>
-
-        <div class="champ" [class.champ--erreur]="invalide('fonction')">
-          <label for="fonction">Fonction</label>
-          <input id="fonction" type="text" formControlName="fonction" maxlength="255"
-                 placeholder="Saisir votre fonction">
-          <small class="erreur" *ngIf="invalide('fonction')">La fonction est obligatoire.</small>
-        </div>
-      </div>
+      <h2 class="card__titre">Direction et personnes concernées</h2>
 
       <div class="grille">
         <div class="champ" [class.champ--erreur]="invalide('direction_id')">
@@ -279,73 +251,82 @@
         </div>
       </div>
 
-      <!-- Services de la direction choisie -->
+      @if (form.get('direction_id')?.value && directionAvecRattachements()) {
+      }
+
       @if (form.get('direction_id')?.value) {
-        <div class="champ services" [class.champ--erreur]="invalide('service_id')">
+        <div class="champ services" [class.champ--erreur]="invalide(directionAvecRattachements() ? 'rattachement_direction_id' : 'service_id')">
           <span class="services__titre" id="services_label">
-            <span class="services__titre-label"><i class="bi bi-diagram-3" aria-hidden="true"></i> Services de {{ libelleDirectionBrut(form.get('direction_id')?.value) }}</span>
-            @if (!chargementServices && services.length > 0) {
-              <span class="services__compte">{{ services.length }} service(s)</span>
+            <span class="services__titre-label"><i class="bi bi-diagram-3" aria-hidden="true"></i> {{ directionAvecRattachements() ? 'Unités de rattachement' : 'Services' }} de {{ libelleDirectionBrut(form.get('direction_id')?.value) }}</span>
+            @if ((!chargementServices || directionAvecRattachements()) && optionsRessource.length > 0) {
+              <span class="services__compte">{{ optionsRessource.length }} {{ directionAvecRattachements() ? 'unité(s)' : 'service(s)' }}</span>
             }
           </span>
 
-          @if (chargementServices) {
+          @if (chargementServices && !directionAvecRattachements()) {
             <p class="services__etat">Chargement des services…</p>
           }
-          @if (erreurChargementServices) {
+          @if (erreurChargementServices && !directionAvecRattachements()) {
             <p class="services__etat erreur" role="alert">{{ erreurChargementServices }}</p>
           }
-          @if (!chargementServices && !erreurChargementServices && services.length === 0) {
-            <p class="services__etat">Aucun service actif rattaché à cette direction.</p>
+          @if ((!chargementServices || directionAvecRattachements()) && !erreurChargementServices && optionsRessource.length === 0) {
+            <p class="services__etat">{{ directionAvecRattachements() ? 'Aucune unité de rattachement disponible pour cette direction.' : 'Aucun service actif pour cette direction. Vous pouvez continuer sans service.' }}</p>
           }
 
-          @if (!chargementServices && services.length > 0) {
-            <div class="services__grille" role="radiogroup" aria-labelledby="services_label" aria-required="true">
-              @for (sv of services; track sv.id) {
-                <label class="service-choice-btn"
-                       [class.service-choice-btn--active]="sv.id === form.get('service_id')?.value">
+          @if ((!chargementServices || directionAvecRattachements()) && !erreurChargementServices && optionsRessource.length > 0) {
+            <div class="services__grille" role="radiogroup" aria-labelledby="services_label" [attr.aria-required]="optionsRessource.length > 0 ? 'true' : null">
+              @for (ressource of optionsRessource; track ressource.id) {
+                <label class="service-choice-btn service-choice-btn--neutral"
+                       [class.service-choice-btn--active]="ressourceSelectionnee(ressource.id)"
+                       (click)="choisirRessource(ressource.id)">
                   <span class="service-choice-btn__fold" aria-hidden="true"></span>
-                  <span class="service-choice-btn__points" aria-hidden="true">
-                    <i class="service-choice-btn__point"></i><i class="service-choice-btn__point"></i>
-                    <i class="service-choice-btn__point"></i><i class="service-choice-btn__point"></i>
-                    <i class="service-choice-btn__point"></i><i class="service-choice-btn__point"></i>
-                    <i class="service-choice-btn__point"></i><i class="service-choice-btn__point"></i>
-                    <i class="service-choice-btn__point"></i><i class="service-choice-btn__point"></i>
-                  </span>
                   <input class="service-choice-btn__radio"
                          type="radio"
-                         formControlName="service_id"
-                         [value]="sv.id"
-                         [attr.aria-label]="sv.libelle">
+                         [formControlName]="directionAvecRattachements() ? 'rattachement_direction_id' : 'service_id'"
+                         [value]="ressource.id"
+                         [attr.aria-label]="ressource.libelle">
                   <span class="service-choice-btn__inner">
-                    <span class="service-choice-btn__name">{{ sv.libelle }}</span>
+                    <span class="service-choice-btn__name">{{ ressource.libelle }}</span>
                   </span>
                 </label>
               }
             </div>
           }
 
-          @if (invalide('service_id')) {
-            <small class="erreur">Choisissez un service de cette direction.</small>
+          @if (invalide(directionAvecRattachements() ? 'rattachement_direction_id' : 'service_id')) {
+            <small class="erreur">{{ directionAvecRattachements() ? 'Choisissez une unité de rattachement.' : 'Choisissez un service de cette direction.' }}</small>
           }
         </div>
       }
 
-      <div class="grille grille--motif">
-        <div class="champ" [class.champ--erreur]="invalide('motif')">
+      <div class="champ" [class.champ--erreur]="invalide('motif')">
           <label for="motif">Motif de la sortie</label>
           <input id="motif" type="text" formControlName="motif" placeholder="Saisir le motif de la sortie">
           <small class="erreur" *ngIf="invalide('motif')">Le motif est obligatoire.</small>
-        </div>
+      </div>
 
-        <div class="champ" [class.champ--erreur]="invalide('nombre_employes')">
-          <label for="nombre_employes">Nombre d’employés concernés</label>
-          <input id="nombre_employes" type="number" min="1" max="100" step="1"
-                 formControlName="nombre_employes">
-          <small class="erreur" *ngIf="invalide('nombre_employes')">
-            Indiquez un nombre entier entre 1 et 100.
-          </small>
+      <div formArrayName="employes">
+        <h3 class="sous-titre">Personnes transportées</h3>
+        <div class="bloc-dynamique" *ngFor="let personne of employes.controls; let i = index" [formGroupName]="i">
+          <div class="grille grille--3">
+            <div class="champ" [class.champ--erreur]="invalideItem(personne, 'nom')">
+              <label [for]="'employe-nom-' + i">Nom</label>
+              <input [id]="'employe-nom-' + i" formControlName="nom" maxlength="255" placeholder="Nom">
+              <small class="erreur" *ngIf="invalideItem(personne, 'nom')">Le nom est obligatoire.</small>
+            </div>
+            <div class="champ" [class.champ--erreur]="invalideItem(personne, 'prenom')">
+              <label [for]="'employe-prenom-' + i">Prénom</label>
+              <input [id]="'employe-prenom-' + i" formControlName="prenom" maxlength="255" placeholder="Prénom">
+              <small class="erreur" *ngIf="invalideItem(personne, 'prenom')">Le prénom est obligatoire.</small>
+            </div>
+            <div class="champ">
+              <label [for]="'employe-fonction-' + i">Fonction</label>
+              <input [id]="'employe-fonction-' + i" formControlName="fonction" maxlength="255" placeholder="Fonction">
+            </div>
+          </div>
+          <button type="button" class="btn btn--retirer" (click)="supprimerEmploye(i)" [disabled]="employes.length === 1">Retirer cette personne</button>
         </div>
+        <button type="button" class="btn btn--ajout" (click)="ajouterEmploye()">+ Ajouter une personne</button>
       </div>
     </section>
 

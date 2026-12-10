@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, map, Observable, of, switchMap, throwError } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, switchMap, throwError } from 'rxjs';
 import { ApiService } from '@/core/services/api.service';
 
 interface ApiItem<T> { message: string; data: T; }
@@ -16,10 +16,12 @@ interface Demande {
   destinations?: Array<{ ordre?: number; entite_geographique?: { adresse?: string | null } | null }>;
   employes?: unknown[];
   direction?: { nom: string } | null; service?: { nom: string } | null;
+  rattachement_direction?: { nom: string; code?: string | null } | null;
   personnes_count?: number; objets_count?: number;
 }
 interface Chauffeur { id: number; user_id: number | null; utilisateur?: { nom?: string; prenom?: string } | null; statut: string; }
 interface Vehicule { id: number; immatriculation: string; marque?: string | null; modele?: string | null; statut: string; }
+interface CourseAssignment { id: number; statut_execution: string | null; chauffeur_id?: number | null; vehicule_id?: number | null; }
 interface Course {
   id: number; lock_version: number; demande_ids: number[]; statut_execution: string | null;
   chauffeur_id?: number | null; vehicule_id?: number | null;
@@ -47,6 +49,8 @@ export class CoursePreparationPage implements OnInit {
   protected readonly demandes = signal<Demande[]>([]);
   protected readonly chauffeurs = signal<Chauffeur[]>([]);
   protected readonly vehicules = signal<Vehicule[]>([]);
+  protected readonly courses = signal<CourseAssignment[]>([]);
+  protected readonly availabilityUnavailable = signal(false);
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -78,6 +82,17 @@ export class CoursePreparationPage implements OnInit {
 
   protected vehiculeLabel(vehicule: Vehicule): string {
     return [vehicule.immatriculation, vehicule.marque, vehicule.modele].filter(Boolean).join(' · ');
+  }
+
+  protected resourceAvailability(type: 'CHAUFFEUR' | 'VEHICULE', id: number): string {
+    const assigned = this.courses().filter((course) => course.id !== this.courseId
+      && (course.statut_execution === 'A_VENIR' || course.statut_execution === 'EN_COURS')
+      && (type === 'CHAUFFEUR' ? course.chauffeur_id === id : course.vehicule_id === id));
+    const activeCourse = assigned.find((course) => course.statut_execution === 'EN_COURS')
+      ?? assigned.find((course) => course.statut_execution === 'A_VENIR');
+    if (activeCourse?.statut_execution === 'EN_COURS') return `En cours · CR-${activeCourse.id}`;
+    if (activeCourse) return `Affecté · CR-${activeCourse.id}`;
+    return this.availabilityUnavailable() ? 'Disponibilité à vérifier' : 'Disponible';
   }
 
   protected ajouterArret(): void {
@@ -115,7 +130,6 @@ export class CoursePreparationPage implements OnInit {
         chargement_confirme: value.chargement_confirme,
         arrets: (value.arrets ?? []).map((stop, index) => ({
           ordre: index + 1,
-          demande_id: stop['demande_id'],
           lieu: stop['lieu'],
           heure_prevue: this.toApiDateTime(stop['heure_prevue']),
         })),
@@ -173,17 +187,33 @@ export class CoursePreparationPage implements OnInit {
       demandes: this.chargerDemandes(ids),
       chauffeurs: this.api.get<ApiPage<Chauffeur>>('/parametrage/chauffeurs', { params: { page: '1', per_page: '100', statut: 'ACTIF' } }),
       vehicules: this.api.get<ApiPage<Vehicule>>('/parametrage/vehicules', { params: { page: '1', per_page: '100', statut: 'ACTIF' } }),
+      availability: this.chargerCoursesPourDisponibilite().pipe(
+        map((courses) => ({ courses, unavailable: false })),
+        catchError(() => of({ courses: [] as CourseAssignment[], unavailable: true })),
+      ),
     }).subscribe({
-      next: ({ demandes, chauffeurs, vehicules }) => {
+      next: ({ demandes, chauffeurs, vehicules, availability }) => {
         this.demandes.set(demandes);
         this.chauffeurs.set(chauffeurs.data ?? []);
         this.vehicules.set(vehicules.data ?? []);
+        this.courses.set(availability.courses);
+        this.availabilityUnavailable.set(availability.unavailable);
         if (course) this.setCourseValues(course);
         else this.setDefaults(demandes);
         this.loading.set(false);
       },
       error: (error: unknown) => { this.error.set(this.errorText(error, 'Impossible de charger les demandes ou les ressources disponibles.')); this.loading.set(false); },
     });
+  }
+
+  private chargerCoursesPourDisponibilite(page = 1, accumulated: CourseAssignment[] = []): Observable<CourseAssignment[]> {
+    return this.api.get<ApiPage<CourseAssignment>>('/courses', { params: { page: String(page), per_page: '100' } }).pipe(
+      switchMap((response) => {
+        const courses = [...accumulated, ...(response.data ?? [])];
+        const lastPage = response.meta?.last_page ?? page;
+        return page < lastPage ? this.chargerCoursesPourDisponibilite(page + 1, courses) : of(courses);
+      }),
+    );
   }
 
   private chargerDemandes(ids: number[]): Observable<Demande[]> {
@@ -317,7 +347,10 @@ export class CoursePreparationPage implements OnInit {
     if (error.status === 401) return 'Votre session a expiré. Reconnectez-vous.';
     if (error.status === 403) return 'Accès refusé : votre rôle ne permet pas de consulter ou créer une course.';
     if (error.status === 0) return 'Le serveur API est injoignable.';
-    const body = error.error as { message?: string } | null;
-    return body?.message || fallback;
+    const body = error.error as { message?: string; errors?: Record<string, string[] | string> } | null;
+    const details = Object.values(body?.errors ?? {})
+      .flatMap((messages) => Array.isArray(messages) ? messages : [messages])
+      .filter(Boolean);
+    return details.length ? `${body?.message || fallback} ${details.join(' ')}` : body?.message || fallback;
   }
 }

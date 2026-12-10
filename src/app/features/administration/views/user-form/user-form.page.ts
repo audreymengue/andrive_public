@@ -6,13 +6,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged } from 'rxjs';
 
 import { Role, USERS_BASE_PATH, User, fullName } from '../../models/user.model';
-import { FlashService } from '../../services/flash.service';
-import { DirectionParametre, ParametrageService, ServiceParametre } from '../../services/parametrage.service';
-import { RoleService } from '../../services/role.service';
-import { UserService } from '../../services/user.service';
+import { FlashService } from '@/core/services/flash.service';
+import { DirectionParametre, ParametrageService, ServiceParametre } from '@/core/services/parametrage.service';
+import { RoleService } from '@/core/services/role.service';
+import { UserService } from '@/core/services/user.service';
 
 type Mode = 'create' | 'edit' | 'detail';
-type FieldName = 'nom' | 'prenom' | 'email' | 'direction_id' | 'service_id' | 'motif' | 'roles';
+type FieldName = 'nom' | 'prenom' | 'email' | 'direction_id' | 'service_id' | 'motif' | 'roles' | 'admin_current_password';
 
 @Component({
   selector: 'app-user-form-page',
@@ -51,6 +51,8 @@ export class UserFormPage {
 
   protected readonly user = signal<User | null>(null);
   protected readonly createdUser = signal<User | null>(null);
+  protected readonly createdRoleId = signal<number | null>(null);
+  protected readonly createdRoleAssigned = signal(false);
   protected readonly loading = signal(this.mode !== 'create');
   protected readonly loadError = signal(false);
   protected readonly saving = signal(false);
@@ -208,7 +210,11 @@ export class UserFormPage {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     if (this.mode === 'create' && this.createdUser()) {
-      this.revealCreatedPassword();
+      if (!this.createdRoleAssigned()) {
+        this.assignCreatedRole();
+      } else {
+        this.revealCreatedPassword();
+      }
       return;
     }
 
@@ -218,22 +224,18 @@ export class UserFormPage {
     const { roles, motif, admin_current_password, ...payload } = this.form.getRawValue();
 
     if (this.mode === 'create') {
-      const role = this.creationRoles().find((item) => item.id === roles[0])?.nom?.toLocaleLowerCase();
+      const selectedRoleId = roles[0];
+      const role = this.creationRoles().find((item) => item.id === selectedRoleId)?.nom?.toLocaleLowerCase();
       if (role !== 'demandeur' && role !== 'chauffeur' && role !== 'dag') {
         this.saving.set(false);
         this.error.set('Choisissez un rôle demandeur, chauffeur ou DAG pour créer ce compte.');
         return;
       }
-      this.api.create({ ...payload, role }).subscribe({
+      this.api.create(payload).subscribe({
         next: (created) => {
-          this.saving.set(false);
           this.createdUser.set(created.user);
-          if (created.temporary_password) {
-            this.flash.show(`Utilisateur ${created.user.email} créé. Mot de passe temporaire : ${created.temporary_password}. À changer à la première connexion.`, 15000);
-            this.cancel();
-          } else {
-            this.revealCreatedPassword();
-          }
+          this.createdRoleId.set(selectedRoleId);
+          this.assignCreatedRole();
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
@@ -289,6 +291,34 @@ export class UserFormPage {
     });
   }
 
+  private assignCreatedRole(): void {
+    const created = this.createdUser();
+    const roleId = this.createdRoleId();
+    const currentPassword = this.form.controls.admin_current_password.value;
+    const motif = this.form.controls.motif.value.trim();
+    if (!created || roleId === null || !currentPassword || !motif || this.saving()) return;
+
+    this.saving.set(true);
+    this.error.set(null);
+    this.api.assignRoles(created.id, [roleId], {
+      version: created.lock_version ?? 0,
+      motif,
+      currentPassword,
+    }).subscribe({
+      next: (updated) => {
+        this.saving.set(false);
+        this.createdUser.set(updated);
+        this.createdRoleAssigned.set(true);
+        this.revealCreatedPassword();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.saving.set(false);
+        const details = this.validationDetails(err);
+        this.error.set(`Le compte ${created.email} est créé, mais son rôle n’a pas été attribué. Vérifiez votre mot de passe administrateur, puis réessayez. ${details}`.trim());
+      },
+    });
+  }
+
   private handleError(err: HttpErrorResponse): void {
     const fieldErrors = err.status === 422 ? err.error?.errors : null;
     if (fieldErrors) {
@@ -296,10 +326,18 @@ export class UserFormPage {
         this.form.get(field)?.setErrors({ server: messages[0] });
       }
       this.form.markAllAsTouched();
-      this.error.set('Certaines informations sont à corriger.');
+      this.error.set(this.validationDetails(err) || 'Certaines informations sont à corriger.');
       return;
     }
     this.error.set(err.error?.message ?? "L'enregistrement a échoué. Vérifiez votre connexion et réessayez.");
+  }
+
+  private validationDetails(err: HttpErrorResponse): string {
+    const errors = err.error?.errors as Record<string, string[] | string> | undefined;
+    if (!errors) return err.error?.message ?? '';
+    return Object.entries(errors)
+      .map(([field, messages]) => `${field} : ${Array.isArray(messages) ? messages.join(' ') : messages}`)
+      .join(' ');
   }
 
   private loadServices(directionId: number | null, selectedServiceId: number | null = null): void {

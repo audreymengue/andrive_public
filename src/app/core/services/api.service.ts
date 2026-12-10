@@ -4,6 +4,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular
 import { httpResource } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { getApiUrl } from '../config/api-config';
 import { catchError, finalize, Observable, tap, throwError } from 'rxjs';
 import { CoreService } from '@/core/services/core.service';
 
@@ -31,7 +32,7 @@ export class ApiService {
   private router = inject(Router);
   private coreService = inject(CoreService);
 
-  private readonly apiUrl = environment.apiUrl;
+  private readonly apiUrl = getApiUrl();
   private readonly debugMode = !environment.production;
 
   private _backendErrors = signal<Record<string, string[]>>({});

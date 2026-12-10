@@ -4,6 +4,7 @@
       class="nav-menu__item"
       [class.nav-menu__item--active]="menuService.isBranchActive(item)"
       [class.nav-menu__item--group]="!item.route && item.children?.length"
+      [class.nav-menu__item--missions]="item.id === 'missions'"
     >
       @if (item.route) {
         <a

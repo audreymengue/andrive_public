@@ -79,6 +79,6 @@ export class ResetPasswordPage {
     }
 
     this.successMessage.set('Mot de passe mis à jour.');
-    setTimeout(() => this.router.navigateByUrl('/dashboard'), 800);
+    setTimeout(() => this.router.navigateByUrl(this.coreService.homeRoute()), 800);
   }
 }

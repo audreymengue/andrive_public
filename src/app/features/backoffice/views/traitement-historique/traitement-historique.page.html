@@ -3,7 +3,6 @@
     <div>
       <p class="eyebrow">GESTION DES DEMANDES</p>
       <h1>Historique de traitement</h1>
-      <p class="subtitle">Demandes validées, refusées, annulées ou terminées.</p>
     </div>
     <button type="button" class="button button--secondary" (click)="retourDemandes()">
       <i class="bi bi-arrow-left" aria-hidden="true"></i> Retour aux demandes
@@ -34,7 +33,7 @@
                   <td>{{ demande.date_depart ? (demande.date_depart | date:'dd/MM/yyyy') : '—' }} · {{ demande.heure_depart || '—' }}</td>
                   <td><span [class]="statutClass(demande.statut)">{{ statutLabel(demande.statut) }}</span></td>
                   <td><span [class]="statutCourseClass(demande)">{{ statutCourseLabel(demande) }}</span></td>
-                  <td class="row-actions"><button type="button" class="detail-button" (click)="voirDetail(demande)"><i class="bi bi-eye" aria-hidden="true"></i> Détail</button>@if (demande.statut === 'VALIDEE') { <button type="button" class="cancel-button" (click)="demanderAnnulation(demande)"><i class="bi bi-x-circle" aria-hidden="true"></i> Annuler</button> }</td>
+                  <td class="row-actions"><button type="button" class="detail-button" (click)="voirDetail(demande)"><i class="bi bi-eye" aria-hidden="true"></i> {{ demande.course_id ? 'Détail de la course' : 'Détail de la demande' }}</button>@if (demande.statut === 'VALIDEE') { <button type="button" class="cancel-button" (click)="demanderAnnulation(demande)"><i class="bi bi-x-circle" aria-hidden="true"></i> Annuler</button> }</td>
                 </tr>
               } @empty { <tr><td colspan="7" class="empty-state">Aucune demande dans cet historique.</td></tr> }
             }

@@ -1,9 +1,9 @@
-﻿import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
 
 import { Role, User, fullName } from '../models/user.model';
-import { RoleService } from '../services/role.service';
-import { UserService } from '../services/user.service';
+import { RoleService } from '@/core/services/role.service';
+import { UserService } from '@/core/services/user.service';
 
 @Component({
   selector: 'app-role-assign-dialog',

@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
-import { PermissionService } from '../../services/permission.service';
+import { PermissionService } from '@/core/services/permission.service';
 
 export interface Permission {
   id: number;
@@ -16,7 +16,7 @@ export interface Permission {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './list-permission.page.html',
-  styleUrls: ['./list-permission.page.scss']
+  styleUrls: ['../../styles/admin.shared.scss', './list-permission.page.scss']
 })
 export class ListPermissionPage implements OnInit {
   private permissionService = inject(PermissionService);

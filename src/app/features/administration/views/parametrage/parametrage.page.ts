@@ -5,6 +5,7 @@ import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 
 import { ApiService } from '@/core/services/api.service';
 import {
+  ChauffeurParametre,
   DirectionParametre,
   EntiteGeographiqueParametre,
   ParametrageService,
@@ -12,12 +13,13 @@ import {
   StatutReference,
   TypeSortieParametre,
   VehiculeParametre,
-} from '../../services/parametrage.service';
-import { UserService } from '../../services/user.service';
-import { isEligibleChauffeurAccount, User } from '../../models/user.model';
+} from '@/core/services/parametrage.service';
+import { UserService } from '@/core/services/user.service';
+import { RoleService } from '@/core/services/role.service';
+
 
 type SectionKey = 'directions' | 'services' | 'types-sortie' | 'lieux' | 'chauffeurs' | 'vehicules';
-type ReferenceRecord = DirectionParametre | ServiceParametre | TypeSortieParametre | EntiteGeographiqueParametre | VehiculeParametre | User;
+type ReferenceRecord = DirectionParametre | ServiceParametre | TypeSortieParametre | EntiteGeographiqueParametre | VehiculeParametre | ChauffeurParametre;
 type EditorMode = 'create' | 'edit' | 'status' | 'delete';
 
 interface EditorState {
@@ -37,12 +39,13 @@ interface SectionInfo {
   standalone: true,
   imports: [FormsModule],
   templateUrl: './parametrage.page.html',
-  styleUrl: './parametrage.page.scss',
+  styleUrls: ['../../styles/admin.shared.scss', './parametrage.page.scss'],
 })
 export class ParametragePage {
   private readonly api = inject(ParametrageService);
   private readonly profileApi = inject(ApiService);
   private readonly usersApi = inject(UserService);
+  private readonly rolesApi = inject(RoleService);
 
   protected readonly sections: SectionInfo[] = [
     { key: 'directions', title: 'Direction', icon: 'bi bi-building' },
@@ -133,6 +136,18 @@ export class ParametragePage {
     if (section === 'services' || section === 'chauffeurs') this.loadDirections();
   }
 
+  protected openLinkAccount(item: ReferenceRecord): void {
+    if (!this.isChauffeurProfile(item)) return;
+    this.resetDraft();
+    const parts = (item.nom_complet ?? '').trim().split(/\s+/).filter(Boolean);
+    this.draft.prenom = parts.shift() ?? '';
+    this.draft.nom = parts.join(' ');
+    this.draft.telephone = item.telephone ?? '';
+    this.errorMessage.set('');
+    this.editor.set({ mode: 'create', item });
+    this.loadDirections();
+  }
+
   protected openEdit(item: ReferenceRecord): void {
     this.resetDraft();
     this.errorMessage.set('');
@@ -163,7 +178,7 @@ export class ParametragePage {
   }
 
   protected openDelete(item: ReferenceRecord): void {
-    if (!this.isType(item) && !this.isLieu(item) && !this.isVehicule(item) && !this.isUser(item)) return;
+    if (!this.isType(item) && !this.isLieu(item) && !this.isVehicule(item) && !(this.isChauffeurProfile(item) && item.user_id !== null)) return;
     this.errorMessage.set('');
     this.editor.set({ mode: 'delete', item });
   }
@@ -203,15 +218,15 @@ export class ParametragePage {
           ? this.api.deleteLieu(item.id)
           : this.isVehicule(item)
             ? this.api.deleteVehicule(item.id, item.lock_version)
-            : this.isUser(item)
-              ? this.usersApi.deactivate(item.id, { version: item.lock_version ?? 0, motif: 'Retrait du chauffeur du service' })
+            : this.isChauffeurProfile(item) && item.user_id !== null
+              ? this.usersApi.deactivate(item.user_id, { version: item.utilisateur?.lock_version ?? 0, motif: 'Retrait du chauffeur du service' })
               : null;
-      if (deletion) this.runMutation(deletion, this.isUser(item) ? 'Compte chauffeur désactivé.' : this.isVehicule(item) ? 'Véhicule retiré du parc.' : 'Élément supprimé.');
+      if (deletion) this.runMutation(deletion, this.isChauffeurProfile(item) ? 'Compte chauffeur désactivé.' : this.isVehicule(item) ? 'Véhicule retiré du parc.' : 'Élément supprimé.');
       return;
     }
 
     if (section === 'chauffeurs') {
-      this.saveChauffeur();
+      this.saveChauffeur(this.isChauffeurProfile(state.item) ? state.item : undefined);
       return;
     }
 
@@ -316,7 +331,7 @@ export class ParametragePage {
   }
 
   protected nameOf(item: ReferenceRecord): string {
-    if (this.isUser(item)) return `${item.prenom} ${item.nom}`.trim();
+    if (this.isChauffeurProfile(item)) return item.nom_complet ?? `${item.utilisateur?.prenom ?? ''} ${item.utilisateur?.nom ?? ''}`.trim();
     if (this.isVehicule(item)) return item.immatriculation;
     if (this.isType(item)) return item.libelle;
     if (this.isLieu(item)) return item.adresse;
@@ -325,7 +340,7 @@ export class ParametragePage {
 
   protected codeOf(item: ReferenceRecord): string {
     if (this.isVehicule(item)) return [item.marque, item.modele].filter(Boolean).join(' ') || 'Marque et modèle non renseignés';
-    if (this.isUser(item)) return item.email;
+    if (this.isChauffeurProfile(item)) return item.utilisateur?.email || item.telephone || 'E-mail à renseigner';
     return 'code' in item ? item.code : '—';
   }
 
@@ -342,15 +357,19 @@ export class ParametragePage {
   }
 
   protected statusOf(item: ReferenceRecord): StatutReference | null {
-    return 'statut' in item ? item.statut : null;
+    return this.isChauffeurProfile(item) ? item.utilisateur?.statut ?? item.statut : 'statut' in item ? item.statut : null;
   }
 
   protected isVehicule(item: ReferenceRecord | undefined): item is VehiculeParametre {
     return !!item && 'immatriculation' in item;
   }
 
-  protected isUser(item: ReferenceRecord | undefined): item is User {
-    return !!item && 'email' in item && 'roles' in item;
+  protected isChauffeurProfile(item: ReferenceRecord | undefined): item is ChauffeurParametre {
+    return !!item && 'nom_complet' in item && 'user_id' in item;
+  }
+
+  protected needsAccount(item: ReferenceRecord): boolean {
+    return this.isChauffeurProfile(item) && item.user_id === null;
   }
 
   protected directionOf(item: ReferenceRecord): string {
@@ -360,7 +379,7 @@ export class ParametragePage {
       if (directionNom) return directionNom;
     }
 
-    const rawId = this.isUser(item) || this.isService(item) ? item.direction_id : null;
+    const rawId = this.isChauffeurProfile(item) ? item.utilisateur?.direction_id : this.isService(item) ? Number(item.direction_id) : null;
     const directionId = Number(rawId);
     if (!Number.isInteger(directionId) || directionId <= 0) return 'Direction non renseignée';
 
@@ -440,11 +459,10 @@ export class ParametragePage {
               this.lastPage.set(1);
               return response.data;
             }))
-            : section === 'chauffeurs' ? this.usersApi.list({ search: this.searchText, page: this.currentPage(), perPage: 100, role: 'chauffeur' }).pipe(map((response) => {
-              this.lastPage.set(response.meta.last_page);
-              return response.data.filter(isEligibleChauffeurAccount);
-            }))
-              : this.api.listVehicules(this.searchText, this.currentPage()).pipe(map((response) => {
+            : section === 'chauffeurs' ? this.profileApi.get<{ data: ChauffeurParametre[]; meta?: { last_page?: number } }>(`/parametrage/chauffeurs?page=${this.currentPage()}&per_page=100${this.searchText.trim() ? `&search=${encodeURIComponent(this.searchText.trim())}` : ''}`).pipe(map((response) => {
+              this.lastPage.set(response.meta?.last_page ?? 1);
+              return response.data ?? [];
+            }))              : this.api.listVehicules(this.searchText, this.currentPage()).pipe(map((response) => {
                 this.lastPage.set(response.meta?.last_page ?? 1);
                 return response.data;
               }));
@@ -512,37 +530,72 @@ export class ParametragePage {
     return value !== null && Number.isFinite(value) ? value : null;
   }
 
-  private saveChauffeur(): void {
+  private saveChauffeur(profile?: ChauffeurParametre): void {
     if (!this.draft.nom.trim() || !this.draft.prenom.trim() || !this.draft.email.trim() || !this.draft.direction_id || !this.draft.current_password) {
       this.errorMessage.set('Nom, prénom, e-mail, direction et mot de passe administrateur sont obligatoires.');
       return;
     }
-    const telephone = this.draft.telephone.trim();
-    if (telephone && !/^\+?(?=[0-9 ().-]*[0-9])[0-9 ().-]+$/.test(telephone)) {
+    const telephone = profile?.telephone ?? this.draft.telephone.trim();
+    if (!profile && telephone && !/^\+?(?=[0-9 ().-]*[0-9])[0-9 ().-]+$/.test(telephone)) {
       this.errorMessage.set('Saisissez un numéro de téléphone valide.');
       return;
     }
     this.saving.set(true);
     this.errorMessage.set('');
-    this.usersApi.create({ nom: this.draft.nom.trim(), prenom: this.draft.prenom.trim(), email: this.draft.email.trim(), direction_id: this.draft.direction_id!, role: 'chauffeur' }).pipe(
-      switchMap(({ user }) => this.profileApi.post('/parametrage/chauffeurs', {
-        user_id: user.id,
-        ...(telephone ? { telephone } : {}),
-      }, { headers: { 'Idempotency-Key': this.newIdempotencyKey() } }).pipe(
-        map(() => ({ user, profileError: '' })),
-        catchError((error: HttpErrorResponse) => of({ user, profileError: this.errorText(error) })),
+    const email = this.draft.email.trim();
+    this.rolesApi.list().pipe(
+      map((roles) => {
+        const chauffeurRole = roles.find((role) => (role.nom ?? role.name ?? '').toLocaleLowerCase() === 'chauffeur' && role.statut !== 'INACTIF');
+        if (!chauffeurRole) throw new Error('Le rôle Chauffeur est introuvable ou inactif.');
+        return chauffeurRole;
+      }),
+      switchMap((chauffeurRole) => this.usersApi.list({ search: email, page: 1, perPage: 100 }).pipe(
+        map((response) => response.data.find((user) => user.email.trim().toLocaleLowerCase() === email.toLocaleLowerCase()) ?? null),
+        switchMap((existingUser) => existingUser
+          ? of({ user: existingUser, existing: true })
+          : this.usersApi.create({ nom: this.draft.nom.trim(), prenom: this.draft.prenom.trim(), email, direction_id: this.draft.direction_id! })
+            .pipe(map(({ user }) => ({ user, existing: false })))),
+        switchMap(({ user, existing }) => {
+          const roleIds = [...new Set([...user.roles.map((role) => role.id), chauffeurRole.id])];
+          return this.usersApi.assignRoles(user.id, roleIds, {
+            version: user.lock_version ?? 0,
+            motif: existing
+              ? 'Rattachement du compte existant au profil Chauffeur.'
+              : 'Attribution du rôle Chauffeur lors de la création du compte.',
+          }).pipe(map((updatedUser) => ({ user: updatedUser, existing })));
+        }),
       )),
-      switchMap(({ user, profileError }) => this.usersApi.revealTemporaryPassword(user.id, user.password_generation ?? 1, user.lock_version ?? 0, this.draft.current_password, 'Communication initiale du compte chauffeur').pipe(
-        map((secret) => ({ password: secret.temporary_password, revealError: '', profileError })),
-        catchError((error: HttpErrorResponse) => of({ password: '', revealError: this.errorText(error), profileError })),
-      )),
+      switchMap(({ user, existing }) => {
+        const profileRequest = profile
+          ? this.profileApi.put(`/parametrage/chauffeurs/${profile.id}`, {
+              user_id: user.id,
+              version_attendue: profile.lock_version,
+              motif: 'Rattachement du compte au profil chauffeur officiel.',
+            }, { headers: { 'Idempotency-Key': this.newIdempotencyKey() } })
+          : this.profileApi.post('/parametrage/chauffeurs', {
+              user_id: user.id,
+              ...(telephone ? { telephone } : {}),
+            }, { headers: { 'Idempotency-Key': this.newIdempotencyKey() } });
+        return profileRequest.pipe(
+          map(() => ({ user, existing, profileError: '' })),
+          catchError((error: HttpErrorResponse) => of({ user, existing, profileError: this.errorText(error) })),
+        );
+      }),
+      switchMap(({ user, existing, profileError }) => existing
+        ? of({ password: '', revealError: '', profileError, existing })
+        : this.usersApi.revealTemporaryPassword(user.id, user.password_generation ?? 1, user.lock_version ?? 0, this.draft.current_password, 'Communication initiale du compte chauffeur').pipe(
+            map((secret) => ({ password: secret.temporary_password, revealError: '', profileError, existing })),
+            catchError((error: HttpErrorResponse) => of({ password: '', revealError: this.errorText(error), profileError, existing })),
+          )),
     ).subscribe({
-      next: ({ password, revealError, profileError }) => {
+      next: ({ password, revealError, profileError, existing }) => {
         this.saving.set(false);
         this.editor.set(null);
-        this.successMessage.set(password ? 'Compte chauffeur créé. Mot de passe temporaire à communiquer au chauffeur :' : 'Compte chauffeur créé.');
+        this.successMessage.set(existing
+          ? 'Compte utilisateur existant rattaché au profil chauffeur.'
+          : password ? 'Compte chauffeur créé. Mot de passe temporaire à communiquer au chauffeur :' : 'Compte chauffeur créé.');
         this.errorMessage.set(profileError
-          ? `Le compte est créé, mais le profil chauffeur${telephone ? ' et son numéro de téléphone' : ''} n’a pas pu être enregistré. ${profileError}`
+          ? `Le compte ${existing ? 'existe' : 'a été créé'}, mais le profil chauffeur${telephone ? ' et son numéro de téléphone' : ''} n’a pas pu être relié. ${profileError}`
           : revealError ? `Le compte est créé, mais le mot de passe temporaire n’a pas pu être révélé. ${revealError}` : '');
         this.temporaryPassword.set(password);
         this.draft.current_password = '';
@@ -554,7 +607,6 @@ export class ParametragePage {
       },
     });
   }
-
   private errorText(error: HttpErrorResponse): string {
     if (error.status === 409) return error.error?.message || 'La ressource a changé ou est utilisée. Recharge les données puis réessaie.';
     if (error.status === 401) return 'Session expirée. Reconnecte-toi pour continuer.';

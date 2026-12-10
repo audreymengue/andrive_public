@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { Paginated, User } from '../../administration/models/user.model';
-import { UserService } from '../../administration/services/user.service';
+import { Paginated, User } from '../../features/administration/models/user.model';
+import { UserService } from './user.service';
 
 export type ProfilChauffeur = User;
 export type StatutProfilChauffeur = 'ACTIF' | 'INACTIF';

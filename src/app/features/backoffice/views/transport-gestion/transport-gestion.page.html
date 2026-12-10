@@ -1,5 +1,5 @@
 <main class="transport-page dag-page">
-  <header class="page-header"><div><p class="eyebrow">GESTION DU PARC · TRANSPORT</p><h1>Indisponibilités des ressources</h1><p class="subtitle">Bloquez temporairement un chauffeur ou un véhicule, puis enregistrez sa remise en service effective.</p></div><button type="button" class="secondary-button" (click)="charger()" [disabled]="loading()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button></header>
+  <header class="page-header"><div><p class="eyebrow">GESTION DU PARC · TRANSPORT</p><h1>Indisponibilités des ressources</h1></div><button type="button" class="secondary-button" (click)="charger()" [disabled]="loading()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button></header>
   @if (error()) { <p class="feedback feedback--error" role="alert">{{ error() }}</p> }
   @if (success()) { <p class="feedback feedback--success" role="status">{{ success() }}</p> }
   <section class="panel"><div class="panel-heading"><span class="icon"><i class="bi bi-calendar2-x" aria-hidden="true"></i></span><div><h2>Déclarer une indisponibilité</h2><p>La ressource ne sera plus proposée pendant cette période.</p></div></div>

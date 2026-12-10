@@ -1,9 +1,22 @@
 <main class="reports-page aninf-animated-page">
   @if (success()) { <div class="notice success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>{{ success() }}<button type="button" aria-label="Fermer" (click)="success.set('')">×</button></div> }
-  @if (error() && !modal() && !selected()) { <div class="notice error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ error() }}<button type="button" (click)="load()">Réessayer</button></div> }
+  @if (error() && !modal() && !selected()) { <div class="notice error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ error() }}<button type="button" (click)="driverMode ? loadDriverCourses() : load()">Réessayer</button></div> }
 
   <section class="report-panel">
-    <header class="panel-heading"><div><h1>Gestion des signalements</h1><p>Consultez et déclarez les incidents liés aux missions.</p></div><span class="context-pill">Transport</span></header>
+    <header class="panel-heading"><div><h1>{{ driverMode ? 'Signaler un incident' : 'Gestion des signalements' }}</h1></div><span class="context-pill">{{ driverMode ? 'Espace chauffeur' : 'Transport' }}</span></header>
+    @if (driverMode) {
+      <section class="empty driver-report-prompt">
+        <span><i class="bi bi-flag" aria-hidden="true"></i></span>
+        <h2>Vos courses</h2>
+        @if (coursesLoading()) { <p>Chargement de vos courses…</p> }
+        @else if (driverCourses().length) {
+          <p>Sélectionnez une course pour déclarer un incident. Le signalement sera transmis à la DAG.</p>
+          <button class="primary-button" type="button" (click)="openCreate()"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nouveau signalement</button>
+        } @else {
+          <p>Vous n’avez aucune course planifiée ou en cours à signaler.</p>
+        }
+      </section>
+    } @else {
     <section class="stats" aria-label="Statistiques des signalements">
       <article class="stat-card"><i class="bi bi-exclamation-triangle stat-symbol alert-symbol" aria-hidden="true"></i><strong>{{ allItems().length | number:'2.0-0' }}</strong><span>Signalements</span></article>
       <article class="stat-card"><i class="bi bi-car-front stat-symbol" aria-hidden="true"></i><strong>{{ vehicleCount | number:'2.0-0' }}</strong><span>Véhicules</span></article>
@@ -29,15 +42,22 @@
       <footer class="pagination"><span>{{ total() }} résultat(s) · Page {{ page() }} sur {{ pages }}</span><div><button type="button" (click)="previous()" [disabled]="page() <= 1">Précédente</button><button type="button" (click)="next()" [disabled]="page() >= pages">Suivante</button></div></footer>
     } @else { <div class="empty"><span><i class="bi bi-inbox" aria-hidden="true"></i></span><h3>{{ total() ? 'Aucun résultat' : 'Aucun signalement' }}</h3><p>{{ total() ? 'Modifiez les filtres ou la recherche pour afficher des résultats.' : 'Les signalements déclarés apparaîtront ici.' }}</p></div> }
     <p class="data-note">Les signalements affichés proviennent des données reçues de l’API.</p>
+    }
   </section>
 </main>
 
 @if (modal()) { <div class="overlay" (click)="closeCreate()"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()"><header><div><p class="eyebrow">NOUVEL INCIDENT</p><h2 id="create-title">Nouveau signalement</h2></div><button class="icon-button" type="button" aria-label="Fermer" (click)="closeCreate()">×</button></header>
   @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
   <form (ngSubmit)="submit()"><label>Type de signalement<select name="type" [(ngModel)]="form.type" required>@for (type of types; track type) { <option [value]="type">{{ typeLabel(type) }}</option> }</select>@if (fieldError('type')) { <small>{{ fieldError('type') }}</small> }</label>
-  <div class="form-grid"><label>Type de ressource<select name="type_ressource" [(ngModel)]="form.type_ressource" required><option value="VEHICULE">Véhicule</option><option value="CHAUFFEUR">Chauffeur</option></select>@if (fieldError('type_ressource')) { <small>{{ fieldError('type_ressource') }}</small> }</label>
-  <label>Identifiant de la ressource<input name="ressource_id" type="number" min="1" [(ngModel)]="form.ressource_id" required>@if (fieldError('ressource_id')) { <small>{{ fieldError('ressource_id') }}</small> }</label></div>
-  <label>Course associée @if (form.type_ressource === 'VEHICULE') { <span class="optional">Obligatoire pour un véhicule</span> } @else { <span class="optional">Facultatif</span> }<input name="course_id" type="number" min="1" [required]="form.type_ressource === 'VEHICULE'" [(ngModel)]="form.course_id">@if (fieldError('course_id')) { <small>{{ fieldError('course_id') }}</small> }</label>
+  <div class="form-grid"><label>Type de ressource<select name="type_ressource" [ngModel]="form.type_ressource" (ngModelChange)="changeResourceType($event)" required><option value="VEHICULE">Véhicule</option><option value="CHAUFFEUR">Chauffeur</option></select>@if (fieldError('type_ressource')) { <small>{{ fieldError('type_ressource') }}</small> }</label>
+  @if (driverMode) {
+    <label>Course concernée<select name="course_id" [ngModel]="form.course_id" (ngModelChange)="selectDriverCourse($event)" required><option [ngValue]="null" disabled>Choisir une course</option>@for (course of driverCourses(); track course.id) { <option [ngValue]="course.id">Course CR-{{ course.id }} · {{ course.statut_execution === 'EN_COURS' ? 'En cours' : 'À venir' }}</option> }</select>@if (fieldError('course_id')) { <small>{{ fieldError('course_id') }}</small> }</label>
+    <p class="selected-resource">Ressource concernée : <strong>{{ selectedResourceLabel() }}</strong></p>
+  } @else {
+    <label>Identifiant de la ressource<input name="ressource_id" type="number" min="1" [(ngModel)]="form.ressource_id" required>@if (fieldError('ressource_id')) { <small>{{ fieldError('ressource_id') }}</small> }</label>
+  }
+  </div>
+  @if (!driverMode) { <label>Course associée @if (form.type_ressource === 'VEHICULE') { <span class="optional">Obligatoire pour un véhicule</span> } @else { <span class="optional">Facultatif</span> }<input name="course_id" type="number" min="1" [required]="form.type_ressource === 'VEHICULE'" [(ngModel)]="form.course_id">@if (fieldError('course_id')) { <small>{{ fieldError('course_id') }}</small> }</label> }
   <label>Description détaillée<textarea name="details" rows="5" maxlength="1000" [(ngModel)]="form.details" required placeholder="Décrivez le problème rencontré…"></textarea><span class="counter">{{ form.details.length }}/1000</span>@if (fieldError('details')) { <small>{{ fieldError('details') }}</small> }</label>
   <footer><button class="secondary-button" type="button" (click)="closeCreate()">Annuler</button><button class="primary-button" type="submit" [disabled]="saving()"><i class="bi bi-check2" aria-hidden="true"></i>{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button></footer></form></section></div> }
 

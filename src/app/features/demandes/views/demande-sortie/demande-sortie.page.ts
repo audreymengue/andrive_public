@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DemandePayload, DemandeService } from '../../services/demande.service';
+import { DemandePayload, DemandeService } from '@/core/services/demande.service';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
@@ -33,7 +33,7 @@ function dateNonPassee(control: AbstractControl): ValidationErrors | null {
 const normaliser = (s: string) =>
   (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-interface Option { id: number; libelle: string; sigle?: string; code?: string; }
+interface Option { id: number; libelle: string; sigle?: string; code?: string; rattachements?: Option[]; }
 
 @Component({
   selector: 'app-demande-sortie',
@@ -60,11 +60,29 @@ export class DemandeSortiePage implements OnInit {
   chargementDirections = false;
   directionActiveIndex = -1;
   services: Option[] = [];
+  rattachementsDirection: Option[] = [];
   typesSortie: { id: number; label: string }[] = [];
   adresses: Option[] = [];
   entitesGeo: any[] = [];
   chargementServices = false;
   erreurChargementServices = '';
+
+  get optionsRessource(): Option[] {
+    return this.directionAvecRattachements() ? this.rattachementsDirection : this.services;
+  }
+
+  ressourceSelectionnee(id: number): boolean {
+    const champ = this.directionAvecRattachements() ? 'rattachement_direction_id' : 'service_id';
+    return Number(this.form.get(champ)?.value) === id;
+  }
+
+  choisirRessource(id: number): void {
+    const champ = this.directionAvecRattachements() ? 'rattachement_direction_id' : 'service_id';
+    const controle = this.form.get(champ);
+    controle?.setValue(id);
+    controle?.markAsDirty();
+    controle?.markAsTouched();
+  }
 
 
   constructor(
@@ -75,17 +93,12 @@ export class DemandeSortiePage implements OnInit {
   ) {
     this.form = this.fb.group(
       {
-        // Informations personnelles
+        // Identité du demandeur et des personnes concernées (contrat API: employes[])
         direction_id: [null as number | null, Validators.required],
         service_id: [null as number | null, Validators.required],
-        nom: ['', [Validators.required, Validators.maxLength(255)]],
-        prenom: ['', [Validators.required, Validators.maxLength(255)]],
-        fonction: ['', [Validators.required, Validators.maxLength(255)]],
+        rattachement_direction_id: [null as number | null],
+        employes: this.fb.array([this.nouvelEmploye()]),
         motif: ['', Validators.required],
-        nombre_employes: [
-          1,
-          [Validators.required, Validators.min(1), Validators.max(100), Validators.pattern(/^\d+$/)],
-        ],
 
         // Sortie
         type_sortie_id: [null as number | null, Validators.required],
@@ -105,10 +118,23 @@ export class DemandeSortiePage implements OnInit {
     // Changement de direction : on vide le service et on charge ceux de la nouvelle direction.
     this.form.get('direction_id')!.valueChanges.subscribe((id: number | null) => {
       this.viderService();
+      this.form.get('rattachement_direction_id')!.reset(null, { emitEvent: false });
       this.services = [];
+      this.rattachementsDirection = this.directions.find((direction) => direction.id === Number(id))?.rattachements ?? [];
       this.chargementServices = false;
       this.erreurChargementServices = '';
-      if (id) this.chargerServices(Number(id));
+      const serviceControl = this.form.get('service_id')!;
+      const rattachementControl = this.form.get('rattachement_direction_id')!;
+      if (this.rattachementsDirection.length) {
+        serviceControl.clearValidators();
+        rattachementControl.setValidators(Validators.required);
+      } else {
+        serviceControl.setValidators(Validators.required);
+        rattachementControl.clearValidators();
+        if (id) this.chargerServices(Number(id));
+      }
+      serviceControl.updateValueAndValidity({ emitEvent: false });
+      rattachementControl.updateValueAndValidity({ emitEvent: false });
     });
   }
 
@@ -120,6 +146,10 @@ export class DemandeSortiePage implements OnInit {
           id: direction.id,
           libelle: direction.nom,
           code: direction.code,
+          rattachements: (direction.rattachements ?? []).map((rattachement) => ({
+            id: rattachement.id,
+            libelle: rattachement.libelle ?? rattachement.nom ?? rattachement.code ?? `Unité #${rattachement.id}`,
+          })),
         }));
         this.chargementDirections = false;
         this.cdr.markForCheck();
@@ -152,7 +182,6 @@ export class DemandeSortiePage implements OnInit {
     erreur: HttpErrorResponse,
     ressource = 'les listes du formulaire'
   ): string {
-    const messageApi = erreur.error?.message;
     const message = erreur.status === 401
       ? 'Session expirée ou connexion requise.'
       : erreur.status === 403
@@ -161,7 +190,9 @@ export class DemandeSortiePage implements OnInit {
           ? `La route de l’API pour charger ${ressource} est introuvable.`
           : erreur.status === 0
             ? `Impossible de joindre l’API pour charger ${ressource}.`
-            : messageApi || `Impossible de charger ${ressource} (HTTP ${erreur.status}).`;
+            : erreur.status >= 500
+              ? `Le serveur rencontre un problème en chargeant ${ressource}. Réessayez plus tard ou contactez l'administrateur.`
+              : `Impossible de charger ${ressource} (HTTP ${erreur.status}).`;
     this.messageErreur = message;
     this.cdr.markForCheck();
     return message;
@@ -176,13 +207,24 @@ export class DemandeSortiePage implements OnInit {
       next: (r) => {
         // Ignore une réponse arrivée après un changement de direction.
         if (this.form.get('direction_id')?.value != directionId) return;
-        this.services = r.data
+        const services = r.data
           .filter((service: any) => service.direction_id == null || Number(service.direction_id) === directionId)
           .map((x: any) => ({
           id: x.id,
           libelle: x.nom,
           sigle: x.sigle ?? x.code ?? '',
           }));
+        const servicesVus = new Set<string>();
+        this.services = services.filter((service) => {
+          const cle = this.cleService(service.libelle);
+          if (servicesVus.has(cle)) return false;
+          servicesVus.add(cle);
+          return true;
+        });
+        const serviceControl = this.form.get('service_id')!;
+        if (this.services.length === 0) serviceControl.clearValidators();
+        else serviceControl.setValidators(Validators.required);
+        serviceControl.updateValueAndValidity({ emitEvent: false });
         this.chargementServices = false;
         this.erreurChargementServices = '';
         this.cdr.markForCheck();
@@ -193,6 +235,21 @@ export class DemandeSortiePage implements OnInit {
         this.erreurChargementServices = this.afficherErreurChargement(e, 'les services de cette direction');
       },
     });
+  }
+
+  private cleService(libelle: string): string {
+    const motsDeLiaison = new Set(['au', 'aux', 'd', 'de', 'des', 'du', 'et', 'la', 'le', 'les', 'service']);
+    return libelle
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase()
+      .match(/[a-z0-9]+/g)
+      ?.filter((mot) => !motsDeLiaison.has(mot))
+      .map((mot) => {
+        const singulier = mot.length > 4 && mot.endsWith('s') ? mot.slice(0, -1) : mot;
+        return singulier === 'usager' ? 'usage' : singulier;
+      })
+      .join(' ') ?? '';
   }
 
   private viderService(): void {
@@ -276,6 +333,21 @@ export class DemandeSortiePage implements OnInit {
   // ───────────── Listes dynamiques ─────────────
   get destinations(): FormArray {
     return this.form.get('destinations') as FormArray;
+  }
+
+  get employes(): FormArray { return this.form.get('employes') as FormArray; }
+
+  private nouvelEmploye(): FormGroup {
+    return this.fb.group({
+      nom: ['', [Validators.required, Validators.maxLength(255)]],
+      prenom: ['', [Validators.required, Validators.maxLength(255)]],
+      fonction: ['', [Validators.required, Validators.maxLength(255)]],
+    });
+  }
+
+  ajouterEmploye(): void { this.employes.push(this.nouvelEmploye()); }
+  supprimerEmploye(index: number): void {
+    if (this.employes.length > 1) this.employes.removeAt(index);
   }
 
   get objets(): FormArray {
@@ -374,6 +446,14 @@ export class DemandeSortiePage implements OnInit {
     return this.directions.find(d => d.id == id)?.libelle ?? '';
   }
 
+  directionAvecRattachements(): boolean {
+    return this.rattachementsDirection.length > 0;
+  }
+
+  libelleRattachement(id: number | null): string {
+    return this.rattachementsDirection.find((rattachement) => rattachement.id == id)?.libelle ?? 'Non renseignée';
+  }
+
   libelleDirection(id: number | null): string {
     return this.libelleDirectionBrut(id) || 'Non renseignée';
   }
@@ -424,12 +504,13 @@ export class DemandeSortiePage implements OnInit {
 
     return {
       direction_id: v.direction_id,
-      service_id: v.service_id,
-      employes: [{
-        nom: v.nom.trim(),
-        prenom: v.prenom.trim(),
-        fonction: v.fonction.trim(),
-      }],
+      ...(v.service_id ? { service_id: v.service_id } : {}),
+      ...(v.rattachement_direction_id ? { rattachement_direction_id: v.rattachement_direction_id } : {}),
+      employes: v.employes.map((employe: any) => ({
+        nom: employe.nom.trim(),
+        prenom: employe.prenom.trim(),
+        fonction: employe.fonction.trim(),
+      })),
       motif: v.motif,
       type_sortie_id: v.type_sortie_id,
       adresse_depart_id: v.adresse_depart_id,
@@ -552,11 +633,8 @@ export class DemandeSortiePage implements OnInit {
     this.form.reset({
       direction_id: null,
       service_id: null,
-      nom: '',
-      prenom: '',
-      fonction: '',
+      rattachement_direction_id: null,
       motif: '',
-      nombre_employes: 1,
       type_sortie_id: null,
       date_depart: '',
       heure_depart: '',
@@ -565,9 +643,16 @@ export class DemandeSortiePage implements OnInit {
       adresse_depart: '',
       commentaire: '',
     });
+    this.form.get('service_id')!.setValidators(Validators.required);
+    this.form.get('rattachement_direction_id')!.clearValidators();
+    this.form.get('service_id')!.updateValueAndValidity({ emitEvent: false });
+    this.form.get('rattachement_direction_id')!.updateValueAndValidity({ emitEvent: false });
     this.services = [];
+    this.rattachementsDirection = [];
     this.destinations.clear();
     this.destinations.push(this.nouvelleDestination());
+    this.employes.clear();
+    this.employes.push(this.nouvelEmploye());
     this.objets.clear();
     this.soumis = false;
   }

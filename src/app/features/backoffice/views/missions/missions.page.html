@@ -3,10 +3,20 @@
     <div>
       <p class="eyebrow">ESPACE CHAUFFEUR</p>
       <h1>{{ title }}</h1>
-      <p class="subtitle">{{ history ? 'Retrouvez les courses que vous avez terminées.' : 'Consultez les courses qui vous sont affectées et suivez leur état.' }}</p>
     </div>
     <button type="button" class="secondary-button" (click)="charger()" [disabled]="loading()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser</button>
   </header>
+
+  @if (!loading() && !error()) {
+    <section class="mission-metrics" aria-label="Indicateurs des missions">
+      @for (metric of missionMetrics(); track metric.label) {
+        <article class="mission-metric" [class]="'mission-metric mission-metric--' + metric.tone">
+          <span class="mission-metric__icon"><i [class]="metric.icon" aria-hidden="true"></i></span>
+          <div><small>{{ metric.label }}</small><strong>{{ metric.value }}</strong><span>Sur les missions chargées</span></div>
+        </article>
+      }
+    </section>
+  }
 
   @if (loading()) {
     <section class="state-card" role="status"><span class="spinner" aria-hidden="true"></span> Chargement des courses…</section>

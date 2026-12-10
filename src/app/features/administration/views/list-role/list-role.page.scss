@@ -1,7 +1,14 @@
 .roles-container {
+  width: calc(100% - 2rem);
+  min-height: calc(100vh - 2rem);
+  margin: 1rem auto;
   padding: 1.5rem;
-  max-width: 1200px;
-  margin: 0 auto;
+  max-width: none;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 1.35rem;
+  background: rgb(190 210 236 / 94%);
+  box-shadow: 0 18px 48px rgb(2 25 57 / 18%);
+  backdrop-filter: blur(3px);
 
   // En-tête de page
   .page-header {
@@ -59,7 +66,7 @@
   // États (chargement / erreur)
   .state-card {
     padding: 2rem;
-    background: #ffffff;
+    background: rgb(202 219 241 / 94%);
     border: 1px solid #e2e8f0;
     border-radius: 0.5rem;
     text-align: center;
@@ -73,9 +80,9 @@
 
   // Tableau
   .table-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.5rem;
+    background: rgb(202 219 241 / 94%);
+    border: 1px solid rgb(255 255 255 / 82%);
+    border-radius: 1rem;
     overflow: hidden;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 
@@ -90,12 +97,12 @@
         color: #475569;
         font-weight: 600;
         padding: 0.75rem 1rem;
-        border-bottom: 1px solid #e2e8f0;
+        border-bottom: 1px solid rgb(255 255 255 / 75%);
       }
 
       td {
         padding: 0.875rem 1rem;
-        border-bottom: 1px solid #f1f5f9;
+        border-bottom: 1px solid rgb(255 255 255 / 65%);
         color: #334155;
       }
 

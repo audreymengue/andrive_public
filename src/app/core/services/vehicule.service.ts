@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { environment } from '../../../../environments/environment';
+import { getApiUrl } from '../config/api-config';
 
 export type StatutVehicule = 'ACTIF' | 'INACTIF';
 
@@ -36,7 +36,7 @@ export interface VehiculeResponse {
 @Injectable({ providedIn: 'root' })
 export class VehiculeService {
   private readonly http = inject(HttpClient);
-  private readonly base = `${environment.apiUrl}/parametrage/vehicules`;
+  private readonly base = `${getApiUrl()}/parametrage/vehicules`;
 
   list(options: {
     search?: string;

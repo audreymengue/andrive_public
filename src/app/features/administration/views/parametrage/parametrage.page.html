@@ -81,7 +81,7 @@
                 @if (selected === 'vehicules') {
                   <th scope="col">Immatriculation</th><th scope="col">Marque / modèle</th>
                 } @else if (selected === 'chauffeurs') {
-                  <th scope="col">Chauffeur</th><th scope="col">E-mail</th><th scope="col">Direction</th>
+                  <th scope="col">Chauffeur</th><th scope="col">E-mail / téléphone</th><th scope="col">Direction</th>
                 } @else if (selected === 'lieux') {
                   <th scope="col">Nom / Libellé</th><th scope="col">Latitude</th><th scope="col">Longitude</th>
                 } @else if (selected === 'types-sortie') {
@@ -130,7 +130,11 @@
                   }
                   <td class="row-actions">
                     @if (selected === 'chauffeurs') {
-                      @if (statusOf(item) === 'ACTIF') {
+                      @if (needsAccount(item)) {
+                        <button type="button" class="icon-button" (click)="openLinkAccount(item)" [attr.aria-label]="'Créer un compte pour ' + nameOf(item)" title="Ajouter l’e-mail et créer le compte chauffeur">
+                          <i class="bi bi-person-plus" aria-hidden="true"></i>
+                        </button>
+                      } @else if (statusOf(item) === 'ACTIF') {
                         <button type="button" class="icon-button icon-button--danger" (click)="openDelete(item)" [attr.aria-label]="'Désactiver ' + nameOf(item)" title="Désactiver le compte">
                           <i class="bi bi-person-dash" aria-hidden="true"></i>
                         </button>
@@ -221,7 +225,7 @@
 
       @if (state.mode === 'delete') {
         <p class="modal-copy">
-          @if (isUser(state.item)) { Désactiver le compte chauffeur <strong>{{ nameOf(state.item!) }}</strong> ? Ses sessions seront révoquées. }
+          @if (isChauffeurProfile(state.item)) { Désactiver le compte chauffeur <strong>{{ nameOf(state.item!) }}</strong> ? Ses sessions seront révoquées. }
           @else if (isVehicule(state.item)) { Retirer le véhicule <strong>{{ nameOf(state.item!) }}</strong> du parc ? Il sera désactivé et conservé dans l’historique. }
           @else { Confirmer la suppression de <strong>{{ nameOf(state.item!) }}</strong> ? Si cette référence est utilisée par une demande, le serveur refusera la suppression. }
         </p>
@@ -234,14 +238,19 @@
       } @else {
         <form (ngSubmit)="submitEditor()">
           @if (selectedSection() === 'chauffeurs') {
+            @if (isChauffeurProfile(state.item)) {
+              <div class="notice" role="status">Renseignez l’e-mail et la direction pour <strong>{{ nameOf(state.item) }}</strong>. Un compte sera créé, ou le compte existant correspondant à cet e-mail sera rattaché au profil chauffeur. Le téléphone du registre sera conservé.</div>
+            }
             <div class="field-row">
               <label class="field">Prénom<input [(ngModel)]="draft.prenom" name="prenom" required maxlength="255" /></label>
               <label class="field">Nom<input [(ngModel)]="draft.nom" name="nom" required maxlength="255" /></label>
             </div>
             <label class="field">E-mail<input type="email" [(ngModel)]="draft.email" name="email" required maxlength="255" /></label>
-            <label class="field">Numéro de téléphone <span class="muted">(facultatif)</span>
-              <input type="tel" [(ngModel)]="draft.telephone" name="telephone" maxlength="32" autocomplete="tel" placeholder="Ex. +241 07 00 00 00" />
-            </label>
+            @if (!isChauffeurProfile(state.item)) {
+              <label class="field">Numéro de téléphone <span class="muted">(facultatif)</span>
+                <input type="tel" [(ngModel)]="draft.telephone" name="telephone" maxlength="32" autocomplete="tel" placeholder="Ex. +241 07 00 00 00" />
+              </label>
+            }
             <label class="field">Direction
               <select [(ngModel)]="draft.direction_id" name="direction_id" required>
                 <option [ngValue]="null" disabled>Choisir une direction</option>
@@ -302,7 +311,7 @@
         <footer class="modal-actions">
           <button type="button" class="secondary-button" (click)="closeEditor()" [disabled]="saving()">Annuler</button>
           <button type="button" class="primary-button" [class.primary-button--danger]="state.mode === 'delete'" (click)="submitEditor()" [disabled]="saving()">
-            {{ saving() ? 'Traitement...' : state.mode === 'delete' && isUser(state.item) ? 'Désactiver le compte' : state.mode === 'delete' && isVehicule(state.item) ? 'Retirer du parc' : state.mode === 'delete' ? 'Confirmer la suppression' : 'Confirmer' }}
+            {{ saving() ? 'Traitement...' : state.mode === 'delete' && isChauffeurProfile(state.item) ? 'Désactiver le compte' : state.mode === 'delete' && isVehicule(state.item) ? 'Retirer du parc' : state.mode === 'delete' ? 'Confirmer la suppression' : 'Confirmer' }}
           </button>
         </footer>
       }

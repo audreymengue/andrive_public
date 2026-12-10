@@ -28,7 +28,7 @@
         <div class="notification-list">
           @for (item of rows(); track item.id || $index) {
             <button class="notification-row" type="button" [class.is-unread]="!isRead(item)" (click)="openNotification(item)">
-              <span class="item-icon" aria-hidden="true"><i class="bi" [class.bi-car-front]="icon(item) === 'bi-car-front'" [class.bi-inbox]="icon(item) === 'bi-inbox'" [class.bi-clipboard-check]="icon(item) === 'bi-clipboard-check'" [class.bi-info-circle]="icon(item) === 'bi-info-circle'"></i></span>
+              <span class="item-icon" aria-hidden="true"><i class="bi" [class.bi-car-front]="icon(item) === 'bi-car-front'" [class.bi-inbox]="icon(item) === 'bi-inbox'" [class.bi-clipboard-check]="icon(item) === 'bi-clipboard-check'" [class.bi-exclamation-triangle]="icon(item) === 'bi-exclamation-triangle'" [class.bi-info-circle]="icon(item) === 'bi-info-circle'"></i></span>
               <span class="item-copy">
                 <strong>{{ title(item) }}</strong>
                 <span class="item-message">{{ message(item) }}</span>

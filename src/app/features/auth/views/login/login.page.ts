@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
+import { CoreService } from '../../../../core/services/core.service';
 
 @Component({
   selector: 'app-login',
@@ -14,6 +15,7 @@ export class LoginPage {
   private fb = inject(FormBuilder);
   private router = inject(Router);
   private authService = inject(AuthService);
+  private coreService = inject(CoreService);
 
   isLoading = signal(false);
   errorMessage = signal('');
@@ -45,7 +47,7 @@ export class LoginPage {
         if (user.mustChangePassword) {
           this.router.navigate(['/premiere-connexion']);
         } else {
-          this.router.navigate(['/dashboard']);
+          this.router.navigateByUrl(this.coreService.homeRoute());
         }
       },
       error: (err) => {

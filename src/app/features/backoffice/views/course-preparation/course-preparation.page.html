@@ -3,7 +3,6 @@
     <button type="button" class="back-link" (click)="retourTraitement()"><i class="bi bi-arrow-left" aria-hidden="true"></i> Demandes</button>
     <p class="eyebrow">TRAITEMENT DES DEMANDES · PRÉPARATION</p>
     <h1>{{ editing() ? 'Modifier le brouillon' : 'Préparer une course' }}</h1>
-    <p class="subtitle">{{ editing() ? 'Ajustez les ressources et les détails avant la validation définitive.' : 'Affectez les ressources et préparez un itinéraire commun pour les demandes sélectionnées.' }}</p>
     <button type="button" class="drafts-link" (click)="brouillons()"><i class="bi bi-list-ul" aria-hidden="true"></i> Tous les brouillons</button>
   </header>
 
@@ -18,7 +17,7 @@
         @for (item of demandes(); track item.id) {
           <article class="request-summary">
             <div class="card-heading"><h3>{{ item.reference }}</h3><span class="status">{{ item.statut }}</span></div>
-            <p class="context">{{ item.direction?.nom || 'Direction non précisée' }}<span>·</span>{{ item.service?.nom || 'Service non précisé' }}</p>
+            <p class="context">{{ item.direction?.nom || 'Direction non précisée' }}<span>·</span>{{ item.service?.nom || item.rattachement_direction?.nom || 'Service ou rattachement non précisé' }}</p>
             <div class="detail-grid">
               <div><span>Date et départ</span><strong>{{ item.date_depart ? (item.date_depart | date:'dd/MM/yyyy') : '—' }} · {{ item.heure_depart || '—' }}</strong></div>
               <div><span>Personnes</span><strong>{{ item.personnes_count ?? 0 }}</strong></div>
@@ -31,8 +30,8 @@
       <form class="preparation-card" [formGroup]="form" (ngSubmit)="enregistrer()">
         <div class="card-heading"><div><p class="eyebrow">AFFECTATION</p><h2>Ressources et itinéraire</h2></div></div>
         <div class="resource-grid">
-          <label class="field"><span>Chauffeur *</span><select formControlName="chauffeur_id"><option [ngValue]="null">Sélectionner un chauffeur</option>@for (chauffeur of chauffeurs(); track chauffeur.id) { <option [ngValue]="chauffeur.user_id">{{ chauffeur.utilisateur?.prenom || 'Chauffeur' }} {{ chauffeur.utilisateur?.nom || ('#' + chauffeur.user_id) }}</option> }</select></label>
-          <label class="field"><span>Véhicule *</span><select formControlName="vehicule_id"><option [ngValue]="null">Sélectionner un véhicule</option>@for (vehicule of vehicules(); track vehicule.id) { <option [ngValue]="vehicule.id">{{ vehiculeLabel(vehicule) }}</option> }</select></label>
+          <label class="field"><span>Chauffeur *</span><select formControlName="chauffeur_id"><option [ngValue]="null">Sélectionner un chauffeur</option>@for (chauffeur of chauffeurs(); track chauffeur.id) { <option [ngValue]="chauffeur.id">{{ chauffeur.utilisateur?.prenom || 'Chauffeur' }} {{ chauffeur.utilisateur?.nom || ('#' + chauffeur.id) }} · {{ resourceAvailability('CHAUFFEUR', chauffeur.id) }}</option> }</select></label>
+          <label class="field"><span>Véhicule *</span><select formControlName="vehicule_id"><option [ngValue]="null">Sélectionner un véhicule</option>@for (vehicule of vehicules(); track vehicule.id) { <option [ngValue]="vehicule.id">{{ vehiculeLabel(vehicule) }} · {{ resourceAvailability('VEHICULE', vehicule.id) }}</option> }</select></label>
           @if (!chauffeurs().length) { <p class="muted resource-note">Aucun chauffeur actif disponible.</p> }
           @if (!vehicules().length) { <p class="muted resource-note">Aucun véhicule actif disponible.</p> }
         </div>

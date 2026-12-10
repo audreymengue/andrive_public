@@ -92,7 +92,7 @@ export class FirstConnexionPage {
           this.coreService.setCurrentUser({ ...user, mustChangePassword: false });
         }
 
-        this.router.navigate(['/dashboard']);
+        this.router.navigateByUrl(this.coreService.homeRoute());
       })
       .catch(() => {
         this.isLoading.set(false);

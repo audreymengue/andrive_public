@@ -3,11 +3,16 @@
 .notification-center { position: relative; z-index: 40; }
 .bell-button {
   position: relative; display: grid; width: 2.7rem; height: 2.7rem; place-items: center;
-  border: 1px solid rgb(255 255 255 / 42%); border-radius: 50%; background: rgb(255 255 255 / 14%);
-  color: #fff; font-size: 1.12rem; cursor: pointer; transition: background 150ms ease, transform 150ms ease;
+  border: 1px solid #d6e0ed; border-radius: 50%; background: #fff;
+  color: #1e4fa7; font-size: 1.18rem; cursor: pointer;
+  box-shadow: 0 2px 8px rgb(24 48 82 / 10%);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
-.bell-button:hover, .bell-button[aria-expanded='true'] { transform: translateY(-1px); background: rgb(255 255 255 / 24%); }
-.bell-count { position: absolute; top: -0.25rem; right: -0.35rem; display: grid; min-width: 1.2rem; height: 1.2rem; place-items: center; padding: 0 0.2rem; border: 2px solid #0b4686; border-radius: 99px; background: #e84c4c; color: #fff; font-size: 0.65rem; font-weight: 800; }
+.bell-button:hover, .bell-button[aria-expanded='true'] {
+  transform: translateY(-1px); border-color: #a9c3e8; background: #edf4ff; color: #17438f;
+  box-shadow: 0 4px 12px rgb(24 48 82 / 14%);
+}
+.bell-count { position: absolute; top: -0.25rem; right: -0.35rem; display: grid; min-width: 1.2rem; height: 1.2rem; place-items: center; padding: 0 0.2rem; border: 2px solid #fff; border-radius: 99px; background: #e84c4c; color: #fff; font-size: 0.65rem; font-weight: 800; }
 
 .notification-popover {
   position: absolute; top: calc(100% + 0.7rem); right: 0; display: flex; width: min(25rem, calc(100vw - 2rem)); max-height: min(34rem, calc(100vh - 7rem)); flex-direction: column;

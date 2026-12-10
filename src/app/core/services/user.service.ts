@@ -3,19 +3,19 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { delay, map } from 'rxjs/operators';
 
-import { environment } from '../../../../environments/environment';
-import { Paginated, Role, User, UserPayload } from '../models/user.model';
+import { getApiUrl } from '../config/api-config';
+import { environment } from '../../../environments/environment';
+import { Paginated, Role, User, UserPayload } from '../../features/administration/models/user.model';
 import { MOCK_ROLES } from './role.service';
 
 interface Item<T> {
   data: T;
 }
 
+type CreatedUserData = User | { user: User; temporary_password?: string };
+
 interface CreatedUserItem {
-  data: {
-    user: User;
-    temporary_password?: string;
-  };
+  data: CreatedUserData;
 }
 
 export interface CreatedUserResult {
@@ -34,6 +34,13 @@ export interface UserQuery {
 export interface RevealedTemporaryPassword {
   temporary_password: string;
   password_generation: number;
+}
+
+export interface ResetPasswordResult {
+  must_change_password: boolean;
+  temporary_password_available: boolean;
+  password_generation: number;
+  lock_version: number;
 }
 
 // ---------- Données fictives ----------
@@ -81,7 +88,7 @@ let nextId = MOCK_USERS.length + 1;
 @Injectable({ providedIn: 'root' })
 export class UserService {
   private readonly http = inject(HttpClient);
-  private readonly base = `${environment.apiUrl}/users`;
+  private readonly base = `${getApiUrl()}/users`;
 
   list(query: UserQuery = {}): Observable<Paginated<User>> {
     if (environment.useMockData) {
@@ -146,14 +153,21 @@ export class UserService {
         statut: 'ACTIF',
         must_change_password: true,
         direction_id: payload.direction_id,
-        roles: payload.role
-          ? MOCK_ROLES.filter((role) => (role.nom ?? role.name)?.toLocaleLowerCase() === payload.role?.toLocaleLowerCase())
-          : [],
+        roles: [],
       };
       MOCK_USERS = [created, ...MOCK_USERS];
       return of({ user: created, temporary_password: '' }).pipe(delay(250));
     }
-    return this.http.post<CreatedUserItem>(this.base, payload, { headers: this.commandHeaders() }).pipe(map((r) => r.data));
+    return this.http.post<CreatedUserItem>(this.base, payload, { headers: this.commandHeaders() }).pipe(
+      map(({ data }) => {
+        if ('user' in data && data.user) {
+          return { user: data.user, temporary_password: data.temporary_password };
+        }
+
+        // Le backend Laravel renvoie parfois l’utilisateur directement dans `data`.
+        return { user: data as User };
+      }),
+    );
   }
 
   update(id: number, payload: UserPayload, options?: { version: number; motif: string }): Observable<User> {
@@ -192,7 +206,7 @@ export class UserService {
       return of(MOCK_USERS.find((u) => u.id === id)!).pipe(delay(200));
     }
     return this.http
-      .put<Item<User>>(`${this.base}/${id}/roles`, { role_ids: roleIds, ...(options ? { version_attendue: options.version, motif: options.motif, ...(options.currentPassword ? { current_password: options.currentPassword } : {}) } : {}) }, { headers: options ? this.commandHeaders() : undefined })
+      .put<Item<User>>(`${this.base}/${id}/roles`, { role_ids: roleIds, ...(options ? { version_attendue: options.version, motif: options.motif, ...(options.currentPassword ? { actor_password: options.currentPassword } : {}) } : {}) }, { headers: options ? this.commandHeaders() : undefined })
       .pipe(map((r) => r.data));
   }
 
@@ -209,16 +223,22 @@ export class UserService {
     return new HttpHeaders({ 'Idempotency-Key': globalThis.crypto.randomUUID() });
   }
 
-  resetPassword(id: number, options?: { version: number; motif: string; currentPassword: string }): Observable<User> {
+  resetPassword(id: number, options?: { version: number; motif: string; currentPassword: string }): Observable<ResetPasswordResult> {
     if (environment.useMockData) {
       MOCK_USERS = MOCK_USERS.map((u) => (u.id === id ? { ...u, must_change_password: true } : u));
-      return of(MOCK_USERS.find((u) => u.id === id)!).pipe(delay(200));
+      const user = MOCK_USERS.find((u) => u.id === id)!;
+      return of({
+        must_change_password: true,
+        temporary_password_available: true,
+        password_generation: user.password_generation ?? 1,
+        lock_version: user.lock_version ?? 0,
+      }).pipe(delay(200));
     }
     return this.http
-      .post<Item<User>>(`${this.base}/${id}/reset-password`, options ? {
+      .post<Item<ResetPasswordResult>>(`${this.base}/${id}/reset-password`, options ? {
         version_attendue: options.version,
         motif: options.motif,
-        current_password: options.currentPassword,
+        actor_password: options.currentPassword,
       } : {}, { headers: options ? this.commandHeaders() : undefined })
       .pipe(map((r) => r.data));
   }

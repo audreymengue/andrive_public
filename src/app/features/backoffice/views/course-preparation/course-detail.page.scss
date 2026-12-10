@@ -7,6 +7,13 @@ h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.5rem); letter-spacing: -.04em; }
 .subtitle { margin: .35rem 0 0; color: #687b93; }
 .title-row, .panel-heading, .request-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .title-row { margin-top: .7rem; }
+.export-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: .85rem; }
+.export-button { display: inline-flex; min-height: 2.45rem; align-items: center; gap: .45rem; padding: .5rem .75rem; border: 1px solid #d5e0ed; border-radius: .55rem; background: #fff; color: #38516d; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
+.export-button:hover { background: #f5f8fc; border-color: #9bb9e7; }
+.export-button--excel i { color: #16834a; }
+.export-button--word i { color: #2867b2; }
+.export-button--pdf i { color: #c43b3b; }
+.export-error { margin: .55rem 0 0; color: #963c3c; font-size: .84rem; text-align: right; }
 .status, .version, .count, .request-status { padding: .35rem .65rem; border-radius: 2rem; background: #fff4dd; color: #895800; font-size: .78rem; font-weight: 750; white-space: nowrap; }
 .version, .count { background: #eef4fc; color: #47627f; }
 .course-sheet, .state-card { margin-top: 1rem; padding: 1.25rem; border: 1px solid #e0e8f1; border-radius: 1rem; background: #fff; box-shadow: 0 8px 24px rgba(25,55,90,.06); }

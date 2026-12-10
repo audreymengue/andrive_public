@@ -1,14 +1,14 @@
 /* Styles partagés du module Administration (liste, formulaire, dialogues). */
 :host {
-  --ink: #17232d;
-  --muted: #5b6b78;
-  --canvas: #f8fafc;
-  --surface: #ffffff;
-  --line: #e2e8f0;
-  --line-soft: #edf1f6;
-  --primary: #2563eb;
-  --primary-strong: #1d4ed8;
-  --primary-soft: #e8f0ff;
+  --ink: var(--app-ink, #172638);
+  --muted: var(--app-muted, #64748b);
+  --canvas: var(--app-canvas, #f4f5f7);
+  --surface: var(--app-surface, #fff);
+  --line: var(--app-line, #e4e7eb);
+  --line-soft: #edf0f4;
+  --primary: var(--brand-600, #2563eb);
+  --primary-strong: var(--brand-800, #1d4ed8);
+  --primary-soft: var(--brand-100, #e8f0ff);
   --ok: #1f6f43;
   --ok-soft: #dff2e6;
   --danger: #a4262c;
@@ -18,6 +18,7 @@
   --focus: #2563eb;
 
   display: block;
+  min-height: 100vh;
   color: var(--ink);
   font-size: 0.9375rem;
   line-height: 1.5;
@@ -47,11 +48,19 @@
 }
 
 /* ---------- Page ---------- */
+.roles-container,
+.permission-container,
 .page {
- 
   max-width: none;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  width: calc(100% - 2rem);
+  min-height: calc(100vh - 2rem);
+  margin: 1rem auto;
+  padding: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 1.35rem;
+  background: rgb(190 210 236 / 94%);
+  box-shadow: 0 18px 48px rgb(2 25 57 / 18%);
+  backdrop-filter: blur(3px);
 }
 .page--narrow {
   max-width: 820px;
@@ -362,5 +371,58 @@
 }
 .notice p {
   margin: 0;
+}
+
+/* Aligne les vues admin sur les surfaces claires du reste de l'application. */
+:host :is(.roles-container, .permission-container, .page) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:host :is(.table-card, .table-wrap, .card.panel) {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(28 39 54 / 5%);
+}
+
+:host .table-wrap .table,
+:host .table-wrap .table td,
+:host .table-card .data-table,
+:host .table-card .permission-table {
+  --bs-table-bg: var(--surface);
+  --bs-table-accent-bg: var(--surface);
+  background: var(--surface);
+}
+
+:host .settings-card {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(28 39 54 / 5%);
+}
+
+:host .settings-card:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  box-shadow: 0 8px 24px rgb(28 39 54 / 8%);
+}
+
+:host .settings-card::before {
+  background: var(--primary);
+}
+
+:host .btn-primary,
+:host .primary-button {
+  background: var(--primary);
+  color: #fff;
+}
+
+:host .btn-primary:hover,
+:host .primary-button:hover {
+  background: var(--primary-strong);
 }
 

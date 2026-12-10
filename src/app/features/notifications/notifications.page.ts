@@ -4,14 +4,20 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '@/core/services/api.service';
 import { CoreService } from '@/core/services/core.service';
+import { notificationTargetRoute, type NotificationNavigationItem } from './notification-navigation';
 
-interface NotificationItem {
+interface NotificationItem extends NotificationNavigationItem {
   // Laravel notifications commonly use UUIDs as primary keys.
   id: string | number;
   titre?: string | null;
   title?: string | null;
   message?: string | null;
   contenu?: string | null;
+  content?: string | null;
+  body?: string | null;
+  text?: string | null;
+  description?: string | null;
+  details?: string | null;
   type?: string | null;
   evenement?: string | null;
   reference_demande?: string | null;
@@ -21,18 +27,6 @@ interface NotificationItem {
   lue?: boolean | number | string | null;
   read?: boolean | null;
   read_at?: string | null;
-  data?: Record<string, unknown> | null;
-  url?: string | null;
-  route?: string | null;
-  action_url?: string | null;
-  actionUrl?: string | null;
-  demande_id?: string | number | null;
-  request_id?: string | number | null;
-  mission_id?: string | number | null;
-  course_id?: string | number | null;
-  demande?: { id?: string | number | null } | null;
-  mission?: { id?: string | number | null } | null;
-  course?: { id?: string | number | null } | null;
 }
 
 interface NotificationPage {
@@ -154,7 +148,9 @@ export class NotificationsPage implements OnInit {
   }
 
   protected message(item: NotificationItem): string {
-    return item.message || item.contenu || this.dataMessage(item.data) || (item.reference_demande ? `Référence ${item.reference_demande}` : 'Aucun détail supplémentaire.');
+    return item.message || item.contenu || item.content || item.body || item.text || item.description || item.details
+      || this.dataMessage(item.data)
+      || (item.reference_demande ? `Référence ${item.reference_demande}` : 'Aucun détail supplémentaire.');
   }
 
   protected date(item: NotificationItem): string | null { return item.created_at || item.date || null; }
@@ -165,59 +161,8 @@ export class NotificationsPage implements OnInit {
   }
 
   private targetRoute(item: NotificationItem): string {
-    const data = this.record(item.data);
-    const explicit = [item.url, item.route, item.action_url, item.actionUrl, data['url'], data['route'], data['action_url'], data['actionUrl']]
-      .find(value => typeof value === 'string' && value.trim());
-    const safeRoute = this.internalRoute(explicit);
-    if (safeRoute) return safeRoute;
-
-    const demandeId = this.firstId(item.demande_id, item.request_id, item.demande?.id, data['demande_id'], data['request_id'], this.record(data['demande'])['id']);
-    const isDriver = this.hasAnyRole('chauffeur', 'pool_chauffeur');
-    const isManager = this.hasAnyRole('dag', 'super_admin');
-    const type = `${item.evenement ?? ''} ${item.type ?? ''} ${String(data['type'] ?? '')} ${String(data['event'] ?? '')}`.toLocaleLowerCase();
-    if (demandeId) {
-      if (isManager) return /historique|trait[ée]|valid[ée]|refus/.test(type)
-        ? '/dashboard/gestion/demandes/historique'
-        : '/dashboard/gestion/demandes';
-      return `/dashboard/demandes/${encodeURIComponent(demandeId)}`;
-    }
-
-    const missionId = this.firstId(item.mission_id, item.mission?.id, data['mission_id'], this.record(data['mission'])['id']);
-    const courseId = this.firstId(item.course_id, item.course?.id, data['course_id'], data['course_preparation_id'], this.record(data['course'])['id']);
-    if (missionId) {
-      if (isDriver) return `/dashboard/missions/${encodeURIComponent(missionId)}`;
-      if (isManager) return `/dashboard/gestion/courses/${encodeURIComponent(missionId)}`;
-      return '/dashboard/demandes/suivi';
-    }
-    if (courseId) {
-      if (isDriver) return `/dashboard/missions/${encodeURIComponent(courseId)}`;
-      if (isManager) return `/dashboard/gestion/courses/${encodeURIComponent(courseId)}`;
-      return '/dashboard/demandes/suivi';
-    }
-    if (/signalement|incident|alerte/.test(type)) return isDriver ? '/dashboard/missions/signalement' : isManager ? '/dashboard/gestion/alertes' : '/dashboard/demandes/suivi';
-    if (/mission|course|chauffeur/.test(type)) return isDriver ? '/dashboard/missions/planifiees' : isManager ? '/dashboard/gestion/courses/brouillons' : '/dashboard/demandes/suivi';
-    if (/demande|request|sortie/.test(type) || /\b\d{2}-\d{2}-\d{2}-\d{4}\b/.test(this.message(item))) {
-      return isManager ? '/dashboard/gestion/demandes/historique' : '/dashboard/demandes/suivi';
-    }
-    return isDriver ? '/dashboard/missions/planifiees' : isManager ? '/dashboard/gestion/demandes' : '/dashboard/demandes/suivi';
-  }
-
-  private internalRoute(value: unknown): string | null {
-    if (typeof value !== 'string') return null;
-    const route = value.trim();
-    if (/^https?:\/\//i.test(route) || route.startsWith('//')) return null;
-    const normalized = route.startsWith('/') ? route : `/${route}`;
-    return /^\/(dashboard|administration)(\/|$)/.test(normalized) ? normalized : null;
-  }
-
-  private firstId(...values: unknown[]): string | null {
-    const value = values.find(candidate => (typeof candidate === 'string' && candidate.trim().length > 0) || (typeof candidate === 'number' && Number.isFinite(candidate)));
-    return value === undefined || value === null ? null : String(value);
-  }
-
-  private hasAnyRole(...roles: string[]): boolean {
     const currentRoles = this.core.currentUser()?.roles?.map(role => role.nom.trim().toLocaleLowerCase()) ?? [];
-    return roles.some(role => currentRoles.includes(role));
+    return notificationTargetRoute(item, currentRoles);
   }
 
   private loadUnreadCount(): void {
@@ -252,8 +197,16 @@ export class NotificationsPage implements OnInit {
 
   private dataMessage(data: Record<string, unknown> | null | undefined): string {
     if (!data) return '';
-    const candidate = data['message'] ?? data['description'] ?? data['contenu'];
-    return typeof candidate === 'string' ? candidate : '';
+    const candidates = [data['message'], data['contenu'], data['content'], data['body'], data['text'], data['description'], data['details']];
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    }
+    const nested = this.record(data['notification'] ?? data['payload']);
+    for (const key of ['message', 'contenu', 'content', 'body', 'text', 'description', 'details']) {
+      const candidate = nested[key];
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    }
+    return '';
   }
 
   private record(value: unknown): Record<string, unknown> {
